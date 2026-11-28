@@ -3,6 +3,7 @@ import { MatchSim } from '../sim/match';
 import type { Player } from '../sim/entities';
 import type { SimEvent } from '../sim/entities';
 import { chooseHumanPassTarget } from '../sim/ai';
+import { restartLanding } from '../sim/restarts';
 import { drawCrowd, drawGoals, drawObstacle, drawPitch, MARGIN, THEMES, Z_SCALE, BAR_H } from '../gfx/pitchArt';
 import { GOAL_DEPTH, PASS_LOB_T, PASS_THROUGH_T } from '../sim/match';
 import { FRAME, frameIndex, makePlayerSheet, type Dir, type Pose } from '../gfx/sprites';
@@ -195,7 +196,8 @@ export class MatchScene extends Phaser.Scene {
     this.celebration = 'salto';
     data = { ...data, config: { ...data.config, specials: !data.demo && (!!data.forceSpecials || load().settings.specials !== false) } };
     if (data.demo || data.config.humanTeam !== 0) return data;
-    const cfg = { ...data.config, fouls: load().settings.fouls, penaltyKicks: load().settings.penaltyKicks !== false };
+    const st = load().settings;
+    const cfg = { ...data.config, realRules: st.realRules !== false, fouls: st.fouls, penaltyKicks: st.penaltyKicks !== false };
     const p = progressOf();
     this.ballSkin = equipped(p, 'pallone');
     this.celebration = equipped(p, 'esultanza');
@@ -1175,9 +1177,39 @@ export class MatchScene extends Phaser.Scene {
       case 'tackle':
         if (!quiet) {
           sfx.tackle();
-          if (Math.random() < 0.12) commentary.say('tackle');
+          if (Math.random() < (e.shoulder ? 0.25 : 0.12)) commentary.say(e.shoulder ? 'shoulder' : 'tackle');
         }
-        this.fx.dust.explode(10, e.x, e.y);
+        this.fx.dust.explode(e.shoulder ? 14 : 10, e.x, e.y);
+        if (e.shoulder) {
+          cam.shake(90, 0.003);
+          if (!demo && e.won) this.msg({ text: 'SPALLATA!', color: e.team === human ? '#5be37d' : '#ff9a5a', ms: 700 });
+        }
+        break;
+      case 'out': {
+        const OUT = {
+          rimessa: ['RIMESSA LATERALE', 'throwIn'],
+          angolo: ["CALCIO D'ANGOLO", 'corner'],
+          rinvio: ['RINVIO DAL FONDO', 'goalKick'],
+          punizione: ['PUNIZIONE', 'freekick'],
+        } as const;
+        const [label, call] = OUT[e.kind];
+        if (!quiet) {
+          sfx.whistle(1);
+          if (e.kind !== 'rimessa' || Math.random() < 0.3) commentary.say(call);
+        }
+        if (!demo) this.msg({ text: label, sub: teamName(e.team), color: e.team === human ? '#ffd23f' : '#d8dcf0', ms: 1000 });
+        break;
+      }
+      case 'restart':
+        if (!demo && e.human) {
+          const TIP = {
+            rimessa: 'Levetta: direzione · PASSA: corta · tieni TIRA: lunga',
+            angolo: 'Levetta: direzione · tieni TIRA: cross in area · PASSA: corto',
+            rinvio: 'Levetta: direzione · tieni TIRA: rinvio lungo · PASSA: corto',
+            punizione: 'Levetta: direzione · PASSA: corta · tieni TIRA: lancio',
+          } as const;
+          this.msg({ text: e.kind === 'punizione' ? 'PUNIZIONE' : 'TOCCA A TE', sub: TIP[e.kind], color: '#ffd23f', ms: 2600 });
+        } else if (!demo && e.kind === 'punizione') this.msg({ text: 'PUNIZIONE', sub: teamName(e.team), color: '#d8dcf0', ms: 900 });
         break;
       case 'slide':
         this.fx.dust.explode(6, e.x, e.y);
@@ -1401,6 +1433,7 @@ export class MatchScene extends Phaser.Scene {
   private drawMarks() {
     const g = this.markG;
     g.clear();
+    this.drawRestartAim(g);
     if (!this.sim.cfg.fouls) return;
     for (const p of this.sim.players) {
       const x = Math.round(p.x);
@@ -1441,6 +1474,49 @@ export class MatchScene extends Phaser.Scene {
         if (x < 0 || x > this.sim.W) break;
       }
     }
+  }
+
+  /** Ripartenza del giocatore: freccia della direzione, punto di caduta del lancio e compagno del passaggio corto. */
+  private drawRestartAim(g: Phaser.GameObjects.Graphics) {
+    const sim = this.sim;
+    const r = sim.restart;
+    if (sim.phase !== 'restart' || !r || !r.placed || !r.human || !r.taker) return;
+    const b = sim.ball;
+    const blink = Math.floor(this.time.now / 160) % 2;
+    const ca = Math.cos(r.aim);
+    const sa = Math.sin(r.aim);
+    // freccia
+    for (let i = 1; i <= 5; i++) {
+      const x = Math.round(b.x + ca * (8 + i * 7));
+      const y = Math.round(b.y + sa * (8 + i * 7));
+      g.fillStyle(0x1a1222, 0.6).fillRect(x - 1, y - 1, 4, 4);
+      g.fillStyle(0xffffff).fillRect(x, y, 2, 2);
+    }
+    // compagno del passaggio corto
+    const mate = chooseHumanPassTarget(sim, r.taker, r.aim);
+    if (mate) {
+      g.lineStyle(1, 0x3fd0ff, 0.9).strokeEllipse(mate.x, mate.y + 1, 18, 8);
+    }
+    // punto di caduta del lancio lungo (mentre si carica TIRA)
+    const land = restartLanding(sim, sim.charging ? sim.charge : 0);
+    if (!land) return;
+    const n = 14;
+    for (let i = 1; i < n; i++) {
+      if (i % 2 === blink) continue;
+      const t = i / n;
+      const x = b.x + (land.x - b.x) * t;
+      const y = b.y + (land.y - b.y) * t - Math.sin(t * Math.PI) * 26 * (sim.charging ? 1 : 0.5);
+      g.fillStyle(0x1a1222, 0.6).fillRect(Math.round(x) - 1, Math.round(y) - 1, 5, 5);
+      g.fillStyle(sim.charging ? 0xffd23f : 0xd8dcf0).fillRect(Math.round(x), Math.round(y), 3, 3);
+    }
+    const c = sim.charging ? 0xffd23f : 0xd8dcf0;
+    g.lineStyle(4, 0x1a1222, 0.6);
+    g.lineBetween(land.x - 6, land.y - 6, land.x + 6, land.y + 6);
+    g.lineBetween(land.x - 6, land.y + 6, land.x + 6, land.y - 6);
+    g.lineStyle(2, c, 1);
+    g.lineBetween(land.x - 6, land.y - 6, land.x + 6, land.y + 6);
+    g.lineBetween(land.x - 6, land.y + 6, land.x + 6, land.y - 6);
+    g.strokeEllipse(land.x, land.y, 22, 10);
   }
 
   private dirOf(p: Player): { dir: Dir; flip: boolean } {
@@ -1734,10 +1810,16 @@ export class MatchScene extends Phaser.Scene {
     let ty = b.y - b.z * Z_SCALE + b.vy * 0.15;
     const h = sim.human;
     const fk = sim.freeKick;
+    const rs = sim.restart;
     if (sim.phase === 'freekick' && fk) {
       // si vedono insieme il tiratore e la porta
       tx = (fk.taker.x + sim.oppGoalX(fk.taker.team)) / 2;
       ty = (fk.taker.y + sim.H / 2) / 2;
+    } else if (sim.phase === 'restart' && rs?.placed) {
+      // ripartenza: un po' avanti nella direzione della battuta
+      const ahead = rs.kind === 'angolo' ? 110 : 80;
+      tx = b.x + Math.cos(rs.aim) * ahead * sim.S;
+      ty = b.y + Math.sin(rs.aim) * ahead * sim.S;
     } else if (h && sim.phase === 'play') {
       // con un solo giocatore la telecamera segue di più lui
       const w = sim.locked ? 0.4 : 0.2;

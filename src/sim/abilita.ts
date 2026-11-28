@@ -54,3 +54,11 @@ export function duelRatio(tackler: PlayerStats, carrier: PlayerStats): number {
   const c = tilt(carrier.control, 1.4);
   return clamp(t / Math.max(0.3, c), 0.45, 2.2);
 }
+
+/**
+ * Forza fisica nelle spallate: conta soprattutto il contrasto, poi velocità e controllo.
+ * Il giocatore medio vale 1.
+ */
+export function physOf(s: PlayerStats): number {
+  return tilt(s.tackle, 0.9) * 0.55 + tilt(s.speed, 0.6) * 0.25 + tilt(s.control, 0.6) * 0.2;
+}

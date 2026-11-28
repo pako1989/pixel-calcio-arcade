@@ -391,14 +391,27 @@ export class HudScene extends Phaser.Scene {
       const owns = !!h && sim.ball.owner === h;
       const volley = !owns && h ? sim.canVolley(h) : null;
       const teamHas = !!h && sim.teamHasBall(h.team);
+      const rs = sim.phase === 'restart' && sim.restart?.placed && sim.restart.human ? sim.restart : null;
       for (const b of this.buttons) {
+        // nelle ripartenze servono solo TIRA e PASSA: gli altri si nascondono (non coprono l'angolo)
+        const hide = !!rs && (b.id === 'sprint' || b.id === 'special');
+        b.label.setVisible(!hide);
+        if (hide) continue;
         const pressed = b.pointer !== null;
         const r = pressed ? b.r - 2 : b.r;
         cg.fillStyle(0x000000, 0.25).fillCircle(b.x + 2, b.y + 3, r);
-        cg.fillStyle(b.color, pressed ? 0.75 : 0.42).fillCircle(b.x, b.y, r);
+        // nelle ripartenze più trasparenti: sotto c'è chi batte l'angolo
+        cg.fillStyle(b.color, pressed ? 0.75 : rs ? 0.26 : 0.42).fillCircle(b.x, b.y, r);
         cg.lineStyle(2, volley && b.id === 'shoot' ? 0xffd23f : 0xffffff, pressed ? 0.95 : 0.55).strokeCircle(b.x, b.y, r);
-        if (b.id === 'shoot') b.label.setText(owns ? 'TIRA' : volley === 'rovesciata' ? 'ROVES.' : volley === 'volo' ? 'AL VOLO' : 'SCIVOLA');
-        if (b.id === 'pass') b.label.setText(owns ? 'PASSA' : sim.locked ? 'CHIEDI' : teamHas ? 'PASSA' : 'CAMBIA');
+        if (rs) {
+          // ripartenza: TIRA = battuta lunga, PASSA = corta
+          const LONG = { rimessa: 'LUNGA', angolo: 'CROSS', rinvio: 'RINVIA', punizione: 'LANCIA' } as const;
+          if (b.id === 'shoot') b.label.setText(LONG[rs.kind]);
+          if (b.id === 'pass') b.label.setText('CORTA');
+        } else {
+          if (b.id === 'shoot') b.label.setText(owns ? 'TIRA' : volley === 'rovesciata' ? 'ROVES.' : volley === 'volo' ? 'AL VOLO' : h && sim.canShoulder(h) ? 'SPALLA' : 'SCIVOLA');
+          if (b.id === 'pass') b.label.setText(owns ? 'PASSA' : sim.locked ? 'CHIEDI' : teamHas ? 'PASSA' : 'CAMBIA');
+        }
         if (b.id === 'special' && h) {
           // supermossa: anello di energia, lampeggia quando è pronta e utile
           const full = h.energy >= 1;
@@ -512,7 +525,7 @@ export class HudScene extends Phaser.Scene {
     panel(g, W / 2 - 170, H / 2 - 62, 340, 126, 0x1b1d2e, 0x2e3250, 0.94);
     c.add(g);
     const lines = this.touch
-      ? ['COME SI GIOCA', '', 'Joystick a sinistra: muoviti', 'TIRA: tieni premuto per caricare', 'PASSA: passaggio (tienilo premuto: filtrante, poi pallonetto)', 'Senza palla: SCIVOLA e CAMBIA', 'SCATTO: corri più veloce', 'SUPER: supermossa a barra piena']
+      ? ['COME SI GIOCA', '', 'Joystick a sinistra: muoviti', 'TIRA: tieni premuto per caricare', 'PASSA: passaggio (tienilo premuto: filtrante, poi pallonetto)', 'Senza palla: SCIVOLA (o SPALLA da vicino) e CAMBIA', 'SCATTO: corri più veloce', 'SUPER: supermossa a barra piena']
       : ['COME SI GIOCA', '', 'Frecce/WASD: muoviti', 'J o X: tira (tieni premuto)', 'K o Z: passa (tieni premuto: filtrante / pallonetto)', 'Senza palla J: scivolata', 'L o Shift: scatto  -  E o V: SUPERMOSSA  -  Esc: pausa'];
     lines.forEach((l, i) => c.add(txt(this, W / 2, H / 2 - 50 + i * 14, l, i === 0 ? 8 : 6, i === 0 ? '#ffd23f' : '#ffffff')));
     this.help = c;

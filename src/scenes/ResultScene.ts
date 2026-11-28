@@ -489,6 +489,10 @@ export class ResultScene extends Phaser.Scene {
       ['CONTRASTI', st.tackles[0], st.tackles[1]],
       ['POSSESSO', st.possession[0], st.possession[1], '%'],
     ];
+    // regole realistiche: anche falli e calci d'angolo
+    if (st.fouls) rows.push(['FALLI', st.fouls[0], st.fouls[1]]);
+    if (st.corners) rows.push(["CALCI D'ANGOLO", st.corners[0], st.corners[1]]);
+    const rowH = rows.length > 4 ? 16 : 22;
     if (rep) {
       rep.lines.forEach((l, i) => {
         const yy = 172 + i * 16;
@@ -503,7 +507,7 @@ export class ResultScene extends Phaser.Scene {
       });
     }
     if (!rep) rows.forEach(([label, x, y, suf], i) => {
-      const yy = 176 + i * 22;
+      const yy = 176 + i * rowH;
       txt(this, W / 2, yy - 6, label, 6, '#8a8fb0');
       txt(this, W / 2 - 140, yy, `${x}${suf ?? ''}`, 8).setOrigin(0, 0.5);
       txt(this, W / 2 + 140, yy, `${y}${suf ?? ''}`, 8).setOrigin(1, 0.5);

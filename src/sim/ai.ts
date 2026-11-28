@@ -515,6 +515,11 @@ export function decideAiActions(sim: MatchSim, p: Player, dt: number) {
   if (o && o.team !== p.team && p.canAct && p.tackleCd <= 0 && !(o.isGK && sim.inOwnBox(o.team, o.x, o.y))) {
     const nearOwnLine = sim.toTeamX(p.team, p.x) < 0.09 && (o.x - p.x) * sim.dirOf(p.team) < 0;
     const dd = dist(p, o);
+    // regole realistiche: da vicino a volte prova la spallata
+    if (sim.canShoulder(p, o) && dd < 15 && sim.rng.chance(sim.diff[p.team].tackle * dt * 0.9)) {
+      sim.shoulderCharge(p, o);
+      return;
+    }
     if (!nearOwnLine && dd < 22 && dd > 6) {
       const rate = sim.diff[p.team].tackle;
       if (sim.rng.chance(rate * dt)) {

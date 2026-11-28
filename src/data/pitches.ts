@@ -53,6 +53,7 @@ export const PITCHES: Record<PitchId, PitchDef> = {
     goalWidth: 96,
     wallBounce: 0.95,
     ballFriction: 0.85,
+    cage: true,
   },
   piazza: {
     ...base,
@@ -96,6 +97,7 @@ export const PITCHES: Record<PitchId, PitchDef> = {
     ballFriction: 0.82,
     ballBounce: 0.72,
     wallBounce: 0.96,
+    cage: true,
     bumpers: [
       { x: 225, y: 120, r: 15, boost: 1.32 },
       { x: 225, y: 330, r: 15, boost: 1.32 },
