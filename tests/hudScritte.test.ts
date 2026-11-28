@@ -1,10 +1,10 @@
-import { readFileSync } from 'node:fs';
 import { afterEach, describe, expect, it } from 'vitest';
 import { CENTER_MSGS, SCOREBOARD_BOTTOM, carrierInfo, hudTop, msgSlot, shortName } from '../src/ui/hudLayout';
 import { MatchSim } from '../src/sim/match';
 import { TEAMS, expandTeam, teamById } from '../src/data/teams';
 import { PITCHES } from '../src/data/pitches';
 import { exportTemplateText, importCustom, removeCustom } from '../src/data/custom';
+import matchSrc from '../src/scenes/MatchScene.ts?raw';
 
 const H = 360;
 
@@ -28,7 +28,7 @@ describe('scritte in partita fuori dal centro', () => {
   });
 
   it('nella partita i messaggi grandi sono solo quelli a gioco fermo', () => {
-    const src = readFileSync(new URL('../src/scenes/MatchScene.ts', import.meta.url), 'utf8');
+    const src = matchSrc;
     const bigs = [...src.matchAll(/text: '([^']+)'[^}\n]*big: true/g)].map((m) => m[1]);
     // il GOL! è scritto su più righe
     expect(src).toMatch(/text: 'GOL!',\s*\n[^}]*big: true/);
