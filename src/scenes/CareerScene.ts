@@ -19,7 +19,7 @@ import {
 import { cabinetOverlay, fameRow, newsOverlay, tableOverlay, talkOverlay, trustRow } from './careerUi';
 
 const DIFFS: Difficulty[] = ['facile', 'normale', 'difficile'];
-const STYLE_NAMES = ['CORTI', 'RASATI', 'LUNGHI', 'CIUFFO'];
+const STYLE_NAMES = ['CORTI', 'CIUFFO', 'LUNGHI', 'RASATI'];
 
 /** "Diventa un mito": creazione del campione e pagina della carriera. */
 export class CareerScene extends Phaser.Scene {

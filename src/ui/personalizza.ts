@@ -68,7 +68,7 @@ export function openPersonalizza(onChange?: () => void): void {
   const help = el(
     'div',
     'font-size:8px;line-height:1.8;color:#b8bcd8;',
-    'Cambia nomi di squadre e calciatori, sigle, colori, stelle e statistiche (anche nella Leggenda). 1) Scarica il modello  2) Modificalo con un editor di testo o con MODIFICA QUI  3) Importalo. Puoi tornare agli originali quando vuoi.',
+    'Cambia nomi di squadre e calciatori, sigle, colori, stelle, statistiche e aspetto dei giocatori: pelle, capelli, taglio, barba, scarpe (anche nella Leggenda). 1) Scarica il modello  2) Modificalo con un editor di testo o con MODIFICA QUI  3) Importalo. Puoi tornare agli originali quando vuoi.',
   );
   const status = el('div', 'font-size:8px;line-height:1.8;padding:8px;background:#0d0a1a;border:2px solid #3a3d55;color:#5be37d;');
   const msg = el('div', 'font-size:8px;line-height:1.8;display:none;max-height:38vh;overflow-y:auto;padding:8px;background:#0d0a1a;border:2px solid #3a3d55;');

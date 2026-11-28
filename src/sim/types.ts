@@ -26,7 +26,25 @@ export interface PlayerDef {
   /** Livello delle supermosse sbloccate (1..3): più alto, più mosse. Altrimenti dipende dalle stelle della squadra. */
   specialTier?: 1 | 2 | 3;
   /** Aspetto: indici nelle palette di pelle e capelli, stile capelli. */
-  look: { skin: number; hair: number; hairStyle: number };
+  look: PlayerLook;
+}
+
+/**
+ * Aspetto del calciatore. `skin` e `hair` sono indici nelle palette; i campi
+ * facoltativi arrivano dal file PERSONALIZZA (colori liberi 0xRRGGBB).
+ */
+export interface PlayerLook {
+  skin: number;
+  hair: number;
+  hairStyle: number;
+  /** Colore della pelle esatto (vince sull'indice). */
+  skinRgb?: number;
+  /** Colore dei capelli esatto (vince sull'indice). */
+  hairRgb?: number;
+  /** 0 niente, 1 pizzetto, 2 barba. */
+  beard?: number;
+  /** Colore delle scarpe. */
+  boots?: number;
 }
 
 export interface TeamDef {

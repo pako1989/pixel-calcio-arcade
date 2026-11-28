@@ -132,7 +132,7 @@ export class TitleScene extends Phaser.Scene {
     button(this, W - 82, H - 200, 140, 26, 'PERSONALIZZA', () => {
       sfx.unlock();
       openPersonalizza(() => this.rebuild());
-    }, { color: 0x8a3fd0, badge: currentCustom() ? 'FILE ATTIVO' : 'NOMI E STAT', size: 6 });
+    }, { color: 0x8a3fd0, badge: currentCustom() ? 'FILE ATTIVO' : 'NOMI E ASPETTO', size: 6 });
     button(this, W - 30, H - 24, 36, 24, '♪', () => {
       this.scene.launch('settings');
       this.scene.bringToTop('settings');

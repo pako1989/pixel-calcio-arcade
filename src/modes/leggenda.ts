@@ -17,6 +17,10 @@ export type HairStyle = 'punte' | 'ciuffo' | 'lunghi' | 'corti' | 'cresta' | 'ra
 export interface Face {
   /** Indice nella palette della pelle (0..4). */
   skin: number;
+  /** Colore della pelle esatto, dal file PERSONALIZZA (vince sull'indice). */
+  skinRgb?: number;
+  /** Sprite in campo: usa il colore dei capelli esatto (solo se personalizzato). */
+  exactHair?: boolean;
   hair: number;
   style: HairStyle;
   eyes: number;

@@ -10,6 +10,8 @@
  * - `activateCustom()` rimette i dati originali e ci applica sopra le modifiche.
  */
 import type { PlayerDef, Role, TeamDef } from '../sim/types';
+import type { Face, HairStyle } from '../modes/leggenda';
+import { BEARDS, HAIR, HAIR_STYLES, SHOE, SKIN, lookHair, lookSkin } from '../gfx/palette';
 import { FAMOUS_EU, FAMOUS_IT, FAMOUS_PROV, TEAMS, type TeamSeed } from './teams';
 import { CLUB_SEEDS } from '../modes/manager';
 import { CAST, EPISODES, heroBase, rivalBase } from '../modes/leggendaStory';
@@ -21,7 +23,10 @@ import {
   STAT_KEYS,
   emptyDiff,
   setActiveDiff,
+  applyFaceOv,
   type CustomDiff,
+  type FaceOv,
+  type LookOv,
   type LgPlayerOv,
   type LgStatKey,
   type PlayerOv,
@@ -88,6 +93,33 @@ const COLOR_LABEL: Record<ColorKey, string> = {
 
 const hex = (n: number) => '#' + n.toString(16).padStart(6, '0');
 
+// ---------------------------------------------------------------- aspetto
+
+/** Toni di pelle con un nome (oltre a "#RRGGBB"). */
+const SKIN_NAMES: Record<string, number> = {
+  'molto chiara': SKIN[0],
+  chiara: SKIN[1],
+  olivastra: SKIN[2],
+  scura: SKIN[3],
+  'molto scura': SKIN[4],
+};
+/** Colori di capelli con un nome (oltre a "#RRGGBB"). */
+const HAIR_NAMES: Record<string, number> = {
+  'castano scuro': HAIR[0],
+  castano: HAIR[1],
+  biondo: HAIR[2],
+  nero: HAIR[3],
+  rosso: HAIR[4],
+  bianco: HAIR[5],
+  grigio: 0x8a8a92,
+  platino: 0xf0eedc,
+};
+const EYE_NAMES: Record<string, number> = { marroni: 0x5a3a20, azzurri: 0x3a8ae0, verdi: 0x3fae5a, grigi: 0x7a7f9a, neri: 0x2a1c14 };
+const LG_STYLES: HairStyle[] = ['punte', 'ciuffo', 'lunghi', 'corti', 'cresta', 'raccolti', 'brizzolati', 'ricci', 'rasati'];
+const LOOK_KEYS = ['pelle', 'capelli', 'taglio', 'barba', 'scarpe'];
+const LG_FACE_KEYS = ['pelle', 'capelli', 'taglio', 'occhi', 'barba', 'occhiali', 'fascia'];
+const norm = (v: string) => v.trim().toLowerCase().replace(/[àá]/g, 'a').replace(/[èé]/g, 'e').replace(/[ìí]/g, 'i').replace(/\s+/g, ' ');
+
 // ---------------------------------------------------------------- dati originali
 
 interface TeamSnap {
@@ -129,6 +161,7 @@ interface LgDefault {
   role: Role;
   stats: Record<LgStatKey, number>;
   team: string;
+  face: Face;
 }
 
 const lgPower = (p: LgPlayer) => p.drb + p.pas + p.sht + p.tck + p.blk + p.gk;
@@ -154,12 +187,20 @@ function leggendaDefaults() {
     role: p.role,
     stats: Object.fromEntries(LG_STAT_KEYS.map((k) => [k, k === 'sta' ? Math.round(p[k]) : Math.round(p[k] * 10) / 10])) as Record<LgStatKey, number>,
     team,
+    face: { ...p.face },
   }));
   return { players: out, teams };
 }
 const LG = leggendaDefaults();
 const LG_BY_ID = new Map(LG.players.map((p) => [p.id, p]));
 const ORIG_CAST = new Map(Object.entries(CAST).map(([k, v]) => [k, v.name]));
+/** Volti originali dei ritratti: i personaggi in campo usano lo stesso oggetto, si ripristina sul posto. */
+const ORIG_FACE = new Map(Object.entries(CAST).map(([k, v]) => [k, { ...v.face }]));
+
+function restoreFace(target: Face, src: Face) {
+  for (const k of Object.keys(target) as (keyof Face)[]) delete target[k];
+  Object.assign(target, src);
+}
 
 // ---------------------------------------------------------------- applicazione
 
@@ -183,6 +224,7 @@ export function activateCustom(diff: CustomDiff | null) {
     s.pattern = o.pattern;
   }
   for (const [k, name] of ORIG_CAST) CAST[k].name = name;
+  for (const [k, f] of ORIG_FACE) restoreFace(CAST[k].face, f);
 
   // 2. modifiche
   const d = diff ?? emptyDiff();
@@ -203,6 +245,7 @@ export function activateCustom(diff: CustomDiff | null) {
       if (po.name !== undefined) p.name = po.name;
       if (po.number !== undefined) p.number = po.number;
       if (po.stats) Object.assign(p.stats, po.stats);
+      if (po.look) p.look = { ...p.look, ...po.look };
     });
   }
   for (const s of ALL_SEEDS) {
@@ -211,6 +254,7 @@ export function activateCustom(diff: CustomDiff | null) {
   }
   for (const [id, po] of Object.entries(d.lgPlayers)) {
     if (po.castName && CAST[id]) CAST[id].name = po.castName;
+    if (po.face && CAST[id]) restoreFace(CAST[id].face, applyFaceOv({ ...CAST[id].face }, po.face));
   }
   setActiveDiff(diff);
 
@@ -232,6 +276,9 @@ const ISTRUZIONI = [
   'squadreManager: club che si incontrano solo nel Manager e nella Coppa d\'Europa (i loro giocatori cambiano ogni stagione).',
   `leggenda: squadre e personaggi della Leggenda del Pallone. Statistiche da ${LIMITS.lgStat[0]} a ${LIMITS.lgStat[1]} (anche con la virgola, es. 8.5), energia da ${LIMITS.lgEnergy[0]} a ${LIMITS.lgEnergy[1]}. "nomeDialoghi" è il nome nei fumetti della storia.`,
   'In Leggenda una statistica cambiata vale in tutti gli episodi; quelle lasciate uguali continuano a crescere come prima.',
+  `"aspetto" di ogni giocatore: pelle, capelli e scarpe con un colore "#RRGGBB" (o un nome: pelle ${Object.keys(SKIN_NAMES).join(', ')}; capelli ${Object.keys(HAIR_NAMES).join(', ')}). Taglio: ${HAIR_STYLES.join(', ')}. Barba: ${BEARDS.join(', ')}.`,
+  `"aspetto" nella Leggenda: pelle, capelli, occhi ("#RRGGBB" o un nome; occhi ${Object.keys(EYE_NAMES).join(', ')}), taglio (${LG_STYLES.join(', ')}), barba e occhiali (si/no), fascia sulla fronte ("no" o un colore). Cambia ritratto e giocatore in campo.`,
+  'Pantaloncini e calzettoni sono uguali per tutta la squadra: si cambiano in "colori" della squadra.',
 ];
 
 function teamHead(x: TeamSnap & { id: string }) {
@@ -245,12 +292,35 @@ function teamHead(x: TeamSnap & { id: string }) {
   };
 }
 
+function lookOut(l: PlayerDef['look']) {
+  return {
+    pelle: hex(lookSkin(l)),
+    capelli: hex(lookHair(l)),
+    taglio: HAIR_STYLES[l.hairStyle] ?? HAIR_STYLES[0],
+    barba: BEARDS[l.beard ?? 0] ?? BEARDS[0],
+    scarpe: hex(l.boots ?? SHOE),
+  };
+}
+
 function playerOut(p: PlayerDef) {
   return {
     nome: p.name,
     numero: p.number,
     ruolo: ROLE_LABEL[p.role],
     ...Object.fromEntries(STAT_KEYS.map((k) => [STAT_LABEL[k], toFile(p.stats[k])])),
+    aspetto: lookOut(p.look),
+  };
+}
+
+function faceOut(f: Face) {
+  return {
+    pelle: hex(f.skinRgb ?? SKIN[Math.max(0, Math.min(SKIN.length - 1, f.skin))]),
+    capelli: hex(f.hair),
+    taglio: f.style,
+    occhi: hex(f.eyes),
+    barba: f.beard ? 'si' : 'no',
+    occhiali: f.glasses ? 'si' : 'no',
+    fascia: f.band !== undefined ? hex(f.band) : 'no',
   };
 }
 
@@ -266,6 +336,7 @@ export function exportTemplate(): object {
       if (po.castName !== undefined) p.castName = po.castName;
       if (po.num !== undefined) p.num = po.num;
       Object.assign(p.stats, po.stats ?? {});
+      p.face = applyFaceOv(p.face, po.face);
     }
   }
   return {
@@ -287,6 +358,7 @@ export function exportTemplate(): object {
         ruolo: ROLE_LABEL[p.role],
         squadra: p.team,
         ...Object.fromEntries(LG_STAT_KEYS.map((k) => [LG_LABEL[k], p.stats[k]])),
+        aspetto: faceOut(p.face),
       })),
     },
   };
@@ -399,6 +471,32 @@ class Checker {
     return parseInt(v.trim().replace('#', ''), 16);
   }
 
+  /** Colore "#RRGGBB" oppure uno dei nomi della lista. */
+  tint(where: string, v: unknown, names: Record<string, number>): number | undefined {
+    if (v === undefined) return undefined;
+    if (typeof v === 'string' && names[norm(v)] !== undefined) return names[norm(v)];
+    if (typeof v !== 'string' || !/^#?[0-9a-fA-F]{6}$/.test(v.trim())) {
+      const opts = Object.keys(names);
+      this.errors.push(`${where}: colore non valido ${JSON.stringify(v)}, usa "#RRGGBB" (es. "#8e3b1a")${opts.length ? ` oppure: ${opts.join(', ')}` : ''}.`);
+      return undefined;
+    }
+    return parseInt(v.trim().replace('#', ''), 16);
+  }
+
+  /** Una parola tra quelle permesse. */
+  choice<T extends string>(where: string, v: unknown, list: readonly T[], alias: Record<string, T> = {}): T | undefined {
+    if (v === undefined) return undefined;
+    const s = typeof v === 'string' ? norm(v) : typeof v === 'boolean' ? (v ? 'si' : 'no') : '';
+    const hit = (list as readonly string[]).includes(s) ? (s as T) : alias[s];
+    if (hit === undefined) this.errors.push(`${where}: ${JSON.stringify(v)} non valido, usa: ${list.join(', ')}.`);
+    return hit;
+  }
+
+  yesNo(where: string, v: unknown): boolean | undefined {
+    const r = this.choice(where, v, ['si', 'no'] as const, { sì: 'si', true: 'si', false: 'no', '1': 'si', '0': 'no' });
+    return r === undefined ? undefined : r === 'si';
+  }
+
   unknown(where: string, o: Obj, known: string[]) {
     for (const k of Object.keys(o)) {
       if (k.startsWith('_') || known.includes(k)) continue;
@@ -408,8 +506,68 @@ class Checker {
 }
 
 const TEAM_KEYS = ['id', 'nome', 'sigla', 'stelle', 'colori', 'disegno', 'giocatori'];
-const PLAYER_KEYS = ['nome', 'numero', 'ruolo', ...Object.values(STAT_LABEL)];
-const LG_PLAYER_KEYS = ['id', 'nome', 'nomeDialoghi', 'numero', 'ruolo', 'squadra', ...Object.values(LG_LABEL)];
+const PLAYER_KEYS = ['nome', 'numero', 'ruolo', 'aspetto', ...Object.values(STAT_LABEL)];
+const LG_PLAYER_KEYS = ['id', 'nome', 'nomeDialoghi', 'numero', 'ruolo', 'squadra', 'aspetto', ...Object.values(LG_LABEL)];
+
+const BEARD_ALIAS: Record<string, (typeof BEARDS)[number]> = { nessuna: 'no', niente: 'no', si: 'barba', sì: 'barba', folta: 'barba', corta: 'barba', false: 'no', true: 'barba' };
+const STYLE_ALIAS: Record<string, (typeof HAIR_STYLES)[number]> = { corto: 'corti', rasato: 'rasati', calvo: 'rasati', pelato: 'rasati', lungo: 'lunghi', cresta: 'rasati', ricci: 'corti' };
+const LG_STYLE_ALIAS: Record<string, HairStyle> = { corto: 'corti', rasato: 'rasati', calvo: 'rasati', pelato: 'rasati', lungo: 'lunghi', riccio: 'ricci', coda: 'raccolti', grigi: 'brizzolati' };
+
+/** "aspetto" di un calciatore: tiene solo ciò che è diverso dall'originale. */
+function readLook(c: Checker, where: string, v: unknown, orig: PlayerDef['look'] | undefined): LookOv | undefined {
+  if (v === undefined) return undefined;
+  if (!isObj(v)) {
+    c.errors.push(`${where}: deve essere un gruppo { "pelle": "#RRGGBB", "capelli": ..., "taglio": ..., "barba": ..., "scarpe": ... }.`);
+    return undefined;
+  }
+  c.unknown(where, v, LOOK_KEYS);
+  const ov: LookOv = {};
+  const skin = c.tint(`${where}, pelle`, v.pelle, SKIN_NAMES);
+  if (skin !== undefined && (!orig || skin !== lookSkin(orig))) ov.skinRgb = skin;
+  const hair = c.tint(`${where}, capelli`, v.capelli, HAIR_NAMES);
+  if (hair !== undefined && (!orig || hair !== lookHair(orig))) ov.hairRgb = hair;
+  const st = c.choice(`${where}, taglio`, v.taglio, HAIR_STYLES, STYLE_ALIAS);
+  if (st !== undefined && (!orig || HAIR_STYLES.indexOf(st) !== orig.hairStyle)) ov.hairStyle = HAIR_STYLES.indexOf(st);
+  const b = c.choice(`${where}, barba`, v.barba, BEARDS, BEARD_ALIAS);
+  if (b !== undefined && BEARDS.indexOf(b) !== (orig?.beard ?? 0)) ov.beard = BEARDS.indexOf(b);
+  const boots = c.tint(`${where}, scarpe`, v.scarpe, { nere: SHOE, bianche: 0xf2f2f2, rosse: 0xd8202a, blu: 0x1d4fae, gialle: 0xf5d10a, arancioni: 0xff7a1a, verdi: 0x2fbf5a, oro: 0xd4af37 });
+  if (boots !== undefined && boots !== (orig?.boots ?? SHOE)) ov.boots = boots;
+  return Object.keys(ov).length ? ov : undefined;
+}
+
+/** "aspetto" di un personaggio della Leggenda. */
+function readFace(c: Checker, where: string, v: unknown, orig: Face): FaceOv | undefined {
+  if (v === undefined) return undefined;
+  if (!isObj(v)) {
+    c.errors.push(`${where}: deve essere un gruppo { "pelle": "#RRGGBB", "capelli": ..., "taglio": ..., ... }.`);
+    return undefined;
+  }
+  c.unknown(where, v, LG_FACE_KEYS);
+  const ov: FaceOv = {};
+  const origSkin = orig.skinRgb ?? SKIN[Math.max(0, Math.min(SKIN.length - 1, orig.skin))];
+  const skin = c.tint(`${where}, pelle`, v.pelle, SKIN_NAMES);
+  if (skin !== undefined && skin !== origSkin) ov.skinRgb = skin;
+  const hair = c.tint(`${where}, capelli`, v.capelli, HAIR_NAMES);
+  if (hair !== undefined && hair !== orig.hair) ov.hair = hair;
+  const st = c.choice(`${where}, taglio`, v.taglio, LG_STYLES, LG_STYLE_ALIAS);
+  if (st !== undefined && st !== orig.style) ov.style = st;
+  const eyes = c.tint(`${where}, occhi`, v.occhi, EYE_NAMES);
+  if (eyes !== undefined && eyes !== orig.eyes) ov.eyes = eyes;
+  const beard = c.yesNo(`${where}, barba`, v.barba);
+  if (beard !== undefined && beard !== !!orig.beard) ov.beard = beard;
+  const gl = c.yesNo(`${where}, occhiali`, v.occhiali);
+  if (gl !== undefined && gl !== !!orig.glasses) ov.glasses = gl;
+  if (v.fascia !== undefined) {
+    const none = v.fascia === false || (typeof v.fascia === 'string' && ['no', 'nessuna', ''].includes(norm(v.fascia)));
+    if (none) {
+      if (orig.band !== undefined) ov.noBand = true;
+    } else {
+      const band = c.tint(`${where}, fascia`, v.fascia, { rossa: 0xe8443a, bianca: 0xf2f2f2, verde: 0x3fae5a, azzurra: 0x3fd0ff, gialla: 0xffd23f, nera: 0x1c1c26 });
+      if (band !== undefined && band !== orig.band) ov.band = band;
+    }
+  }
+  return Object.keys(ov).length ? ov : undefined;
+}
 
 /** Legge una squadra e tiene solo ciò che è diverso dall'originale. */
 function readTeam(c: Checker, where: string, o: Obj, orig: TeamSnap, allowPlayers: boolean): TeamOv {
@@ -471,6 +629,8 @@ function readTeam(c: Checker, where: string, o: Obj, orig: TeamSnap, allowPlayer
           if (op && v === toFile(op.stats[k])) continue;
           (po.stats ??= {})[k] = v / STAT_SCALE;
         }
+        const look = readLook(c, `${label}, aspetto`, g.aspetto, op?.look);
+        if (look) po.look = look;
         list.push(Object.keys(po).length ? po : null);
       });
       if (list.some((x) => x)) ov.players = list;
@@ -590,6 +750,8 @@ export function parseCustomFile(text: string): ParseResult {
               const v = c.num(`${w}, ${LG_LABEL[k]}`, o[LG_LABEL[k]], lo, hi, k === 'sta');
               if (v !== undefined && v !== orig.stats[k]) (po.stats ??= {})[k] = v;
             }
+            const face = readFace(c, `${w}, aspetto`, o.aspetto, orig.face);
+            if (face) po.face = face;
             if (Object.keys(po).length) diff.lgPlayers[o.id] = po;
           });
       }
@@ -639,6 +801,8 @@ export function sanitizeDiff(raw: unknown): CustomDiff | null {
   const d = emptyDiff();
   const okNum = (v: unknown, lo: number, hi: number) => typeof v === 'number' && Number.isFinite(v) && v >= lo && v <= hi;
   const okStr = (v: unknown, max: number) => typeof v === 'string' && v.length > 0 && v.length <= max;
+  const okRgb = (v: unknown) => Number.isInteger(v) && okNum(v, 0, 0xffffff);
+  const okInt = (v: unknown, hi: number) => Number.isInteger(v) && okNum(v, 0, hi);
   const patterns = Object.keys(PATTERN_LABEL);
   if (isObj(raw.teams)) {
     for (const [id, t] of Object.entries(raw.teams)) {
@@ -663,6 +827,16 @@ export function sanitizeDiff(raw: unknown): CustomDiff | null {
             for (const k of STAT_KEYS) {
               if (okNum(p.stats[k], LIMITS.stat[0] / STAT_SCALE, LIMITS.stat[1] / STAT_SCALE)) (po.stats ??= {})[k] = p.stats[k] as number;
             }
+          }
+          if (isObj(p.look)) {
+            const l = p.look;
+            const lo: LookOv = {};
+            if (okRgb(l.skinRgb)) lo.skinRgb = l.skinRgb as number;
+            if (okRgb(l.hairRgb)) lo.hairRgb = l.hairRgb as number;
+            if (okInt(l.hairStyle, HAIR_STYLES.length - 1)) lo.hairStyle = l.hairStyle as number;
+            if (okInt(l.beard, BEARDS.length - 1)) lo.beard = l.beard as number;
+            if (okRgb(l.boots)) lo.boots = l.boots as number;
+            if (Object.keys(lo).length) po.look = lo;
           }
           return Object.keys(po).length ? po : null;
         });
@@ -691,6 +865,19 @@ export function sanitizeDiff(raw: unknown): CustomDiff | null {
           const [lo, hi] = k === 'sta' ? LIMITS.lgEnergy : LIMITS.lgStat;
           if (okNum(p.stats[k], lo, hi)) (po.stats ??= {})[k] = p.stats[k] as number;
         }
+      }
+      if (isObj(p.face)) {
+        const f = p.face;
+        const fo: FaceOv = {};
+        if (okRgb(f.skinRgb)) fo.skinRgb = f.skinRgb as number;
+        if (okRgb(f.hair)) fo.hair = f.hair as number;
+        if (typeof f.style === 'string' && (LG_STYLES as string[]).includes(f.style)) fo.style = f.style as HairStyle;
+        if (okRgb(f.eyes)) fo.eyes = f.eyes as number;
+        if (typeof f.beard === 'boolean') fo.beard = f.beard;
+        if (typeof f.glasses === 'boolean') fo.glasses = f.glasses;
+        if (okRgb(f.band)) fo.band = f.band as number;
+        if (f.noBand === true) fo.noBand = true;
+        if (Object.keys(fo).length) po.face = fo;
       }
       d.lgPlayers[id] = po;
     }
