@@ -66,6 +66,11 @@ function build(): StarCard[] {
 }
 
 export const STAR_CARDS: StarCard[] = build();
+
+/** Ricostruisce le carte (dopo aver caricato o tolto un file di personalizzazione). */
+export function rebuildStarCards() {
+  STAR_CARDS.splice(0, STAR_CARDS.length, ...build());
+}
 export const cardById = (id: string) => STAR_CARDS.find((c) => c.id === id);
 
 /** Il rivale che si unisce a te quando superi un episodio per la prima volta. */

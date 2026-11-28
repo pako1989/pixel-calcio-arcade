@@ -11,6 +11,14 @@ export interface VersionEntry {
 
 export const CHANGELOG: VersionEntry[] = [
   {
+    version: 'v0.9.6',
+    items: [
+      'PERSONALIZZA: cambia nomi di squadre e calciatori, sigle, colori, stelle e statistiche con un file',
+      'Importa il file dal telefono, scarica il modello o modificalo dentro il gioco',
+      'Vale anche per Manager e Leggenda del Pallone; tasto ORIGINALI per tornare indietro',
+    ],
+  },
+  {
     version: 'v0.9.5',
     items: [
       'Leggenda del Pallone: nuova scheda STELLE con 76 carte dei personaggi',
