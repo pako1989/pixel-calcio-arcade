@@ -7,6 +7,8 @@ import { music } from '../audio/music';
 import { dailyState } from '../modes/daily';
 import { load } from '../save/storage';
 import { CHANGELOG, VERSION_TAG } from '../ui/version';
+import { openPersonalizza } from '../ui/personalizza';
+import { currentCustom } from '../data/custom';
 
 export class TitleScene extends Phaser.Scene {
   private modal?: Phaser.GameObjects.Container;
@@ -127,6 +129,10 @@ export class TitleScene extends Phaser.Scene {
       this.scene.launch('club');
       this.scene.stop();
     }, { color: 0x2f9a8a, badge: sfide > 0 ? `${sfide} SFIDE OGGI` : `${coins} MONETE`, size: 6 });
+    button(this, W - 82, H - 200, 140, 26, 'PERSONALIZZA', () => {
+      sfx.unlock();
+      openPersonalizza(() => this.rebuild());
+    }, { color: 0x8a3fd0, badge: currentCustom() ? 'FILE ATTIVO' : 'NOMI E STAT', size: 6 });
     button(this, W - 30, H - 24, 36, 24, '♪', () => {
       this.scene.launch('settings');
       this.scene.bringToTop('settings');

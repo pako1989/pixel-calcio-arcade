@@ -1,5 +1,6 @@
 import type { Face, LgPlayer, LgTeam, Objective } from './leggenda';
 import type { Role } from '../sim/types';
+import { applyLgTeam } from '../data/overrides';
 
 /**
  * Leggenda del Pallone: personaggi, squadre ed episodi della storia.
@@ -83,6 +84,11 @@ const T = (id: string, name: string, short: string, shirt: number, shirt2: numbe
 
 /** La squadra di Nico, che cresce episodio dopo episodio. */
 export function heroTeam(ep: number): LgTeam {
+  return applyLgTeam(heroBase(ep));
+}
+
+/** La squadra di Nico com'è nel gioco originale (senza personalizzazioni). */
+export function heroBase(ep: number): LgTeam {
   const g = Math.min(ep, 13) * 0.2;
   const r = (v: number) => Math.round((v + g) * 10) / 10;
   const nico = P('nico', 'Nico', 10, 'FWD', [r(7), r(6.5), r(7), 4, 4, 2], 110 + ep * 6, ['gabbiano', 'vortice', 'cometa', 'mezzaluna', 'eclissi', 'tempesta', 'aurora', ...(ep >= 10 ? ['nova'] : [])]);
@@ -235,6 +241,11 @@ function norway(): LgTeam {
   return t;
 }
 export function rivalTeam(ep: number): LgTeam {
+  return applyLgTeam(rivals(ep));
+}
+
+/** Avversaria originale (senza personalizzazioni). */
+export function rivalBase(ep: number): LgTeam {
   return rivals(ep);
 }
 

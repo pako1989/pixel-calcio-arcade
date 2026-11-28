@@ -10,6 +10,7 @@ import { MatchSim } from '../sim/match';
 import { clamp, Rng } from '../sim/math';
 import type { Difficulty, MatchResult, PitchId, PlayerDef, PlayerStats, Role, TeamDef } from '../sim/types';
 import { FAMOUS_EU, FAMOUS_IT, FAMOUS_PROV, makePlayers, type TeamSeed } from '../data/teams';
+import { applyTeamPlayers } from '../data/overrides';
 import { PITCHES } from '../data/pitches';
 import { randomConditions } from '../data/weather';
 import {
@@ -92,7 +93,7 @@ const SURNAMES = [
 ];
 
 /** Club avversari di ogni divisione (nomi originali). */
-const CLUB_SEEDS: TeamSeed[][] = [
+export const CLUB_SEEDS: TeamSeed[][] = [
   [
     { id: 'm_ortica', name: 'Ortica United', short: 'ORT', colors: { shirt: 0x5a9e2f, shirt2: 0x1a1a1a, shorts: 0x1a1a1a, socks: 0x5a9e2f, gk: 0xff7a1a }, pattern: 'plain', stars: 1 },
     { id: 'm_lavatoio', name: 'Real Lavatoio', short: 'LAV', colors: { shirt: 0x2a9fd6, shirt2: 0xffffff, shorts: 0xffffff, socks: 0x2a9fd6, gk: 0xf5c400 }, pattern: 'hoops', stars: 1 },
@@ -853,7 +854,7 @@ export function clubTeamDef(st: ManagerState, c: MClub): TeamDef {
     short: c.short,
     colors: c.colors,
     pattern: c.pattern,
-    players: makePlayers(h + st.season * 7919, c.level),
+    players: applyTeamPlayers(c.id, makePlayers(h + st.season * 7919, c.level)),
     stars: clamp(Math.round(c.level), 1, 5),
   };
 }
@@ -1636,5 +1637,25 @@ export function ensureManager(st: ManagerState): ManagerState {
   if (st.boardConfidence === undefined) st.boardConfidence = 75;
   if (!st.staff) st.staff = newStaff();
   if (!st.awards) st.awards = [];
+  syncClubNames(st);
   return st;
+}
+
+/**
+ * Nomi, sigle e colori dei club salvati seguono quelli attuali (file di
+ * personalizzazione caricato o tolto): la partita in corso si aggiorna da sola.
+ */
+export function syncClubNames(st: ManagerState) {
+  const seeds = new Map<string, TeamSeed>();
+  for (const s of [...CLUB_SEEDS.flat(), ...FAMOUS_EU]) seeds.set(s.id, s);
+  const fix = (c: MClub) => {
+    const s = seeds.get(c.id);
+    if (!s) return;
+    c.name = s.name;
+    c.short = s.short;
+    c.colors = { ...s.colors };
+    c.pattern = s.pattern;
+  };
+  st.clubs.forEach(fix);
+  st.cup?.clubs.forEach(fix);
 }

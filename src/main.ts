@@ -22,8 +22,12 @@ import { EpicMatchScene } from './scenes/EpicMatchScene';
 import { SurvivalScene } from './scenes/SurvivalScene';
 import { DuelloScene } from './scenes/DuelloScene';
 import { WorldTourScene } from './scenes/WorldTourScene';
+import { loadCustom } from './data/custom';
 import { sfx } from './audio/sfx';
 import { commentary } from './audio/commentary';
+
+// file di personalizzazione (nomi, statistiche): prima di creare le scene
+loadCustom();
 
 export const GAME_H = 360;
 

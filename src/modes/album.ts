@@ -72,6 +72,12 @@ function ovr(s: { speed: number; shot: number; pass: number; tackle: number; con
 
 export const ALBUM_PAGES: AlbumPage[] = build();
 export const ALL_STICKERS: StickerDef[] = ALBUM_PAGES.flatMap((p) => p.stickers);
+
+/** Ricostruisce le pagine (nomi e figurine rare) dopo una personalizzazione. */
+export function rebuildAlbum() {
+  ALBUM_PAGES.splice(0, ALBUM_PAGES.length, ...build());
+  ALL_STICKERS.splice(0, ALL_STICKERS.length, ...ALBUM_PAGES.flatMap((p) => p.stickers));
+}
 export const PACK_SIZE = 4;
 /** Doppioni necessari per un pacchetto nuovo. */
 export const SWAP_COST = 5;
