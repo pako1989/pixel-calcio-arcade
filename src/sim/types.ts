@@ -132,6 +132,8 @@ export interface PitchDef {
   slope?: number;
   /** Onde che ogni tanto spazzano il campo e spingono la palla. */
   waves?: boolean;
+  /** Campo a gabbia: la palla non esce mai, rimbalza sulle sponde anche con le regole realistiche. */
+  cage?: boolean;
 }
 
 export interface MatchConfig {
@@ -159,6 +161,12 @@ export interface MatchConfig {
   halftime?: boolean;
   /** Falli, cartellini e infortuni. */
   fouls?: boolean;
+  /**
+   * Regole realistiche: la palla esce dal campo (rimesse laterali, calci d'angolo, rinvii dal fondo,
+   * tranne sui campi a gabbia), spallate, falli più vari con cartellini e punizioni battute a piacere.
+   * Spente = gioco arcade com'era (sponde ovunque).
+   */
+  realRules?: boolean;
   /** Meteo (predefinito: sereno). */
   weather?: Weather;
   /** Partita in notturna con i riflettori. */
@@ -204,6 +212,9 @@ export interface MatchStats {
   passes: [number, number];
   tackles: [number, number];
   possession: [number, number];
+  /** Regole realistiche: falli commessi e calci d'angolo ottenuti. */
+  fouls?: [number, number];
+  corners?: [number, number];
 }
 
 export interface MatchResult {

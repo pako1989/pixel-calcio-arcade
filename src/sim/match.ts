@@ -5,7 +5,8 @@ import { aiThink, aiGoalkeeper, chooseHumanPassTarget, decideAiActions } from '.
 import { applyWeather } from '../data/weather';
 import { tryStoneHand, updateSpecials, useSpecial, specialsOf, SPECIALS } from './specials';
 import { makeBench, type Reserve } from './bench';
-import { duelRatio, paceOf, passAimErr, passPowerMul, shotAimErr, shotPowerMul } from './abilita';
+import { startRestart, updateRestart, type Restart } from './restarts';
+import { duelRatio, physOf, paceOf, passAimErr, passPowerMul, shotAimErr, shotPowerMul } from './abilita';
 
 export const GOAL_DEPTH = 22;
 export const CROSSBAR = 28;
@@ -47,7 +48,7 @@ export const DIFFICULTY: Record<Difficulty, DiffParams> = {
   difficile: { speed: 1.01, think: 0.16, tackle: 2.0, shotErr: 0.07, keeper: 1.05, steal: 1.2, decision: 0.9 },
 };
 
-export type Phase = 'kickoff' | 'play' | 'goal' | 'golden' | 'end' | 'freekick' | 'halftime' | 'extra' | 'penalty';
+export type Phase = 'kickoff' | 'play' | 'goal' | 'golden' | 'end' | 'freekick' | 'halftime' | 'extra' | 'penalty' | 'restart';
 
 /** Distanza del dischetto dalla linea di porta. */
 export const PENALTY_SPOT = 62;
@@ -112,6 +113,8 @@ export class MatchSim {
   extraTime = false;
   /** Calcio di rigore in attesa di esito (fase 'penalty'). */
   penalty: PenaltyKick | null = null;
+  /** Rimessa, calcio d'angolo, rinvio o punizione in corso (fase 'restart', solo regole realistiche). */
+  restart: Restart | null = null;
   /** Intervallo già fatto (o non previsto). */
   halfDone = false;
   /** Panchina di ogni squadra (3 riserve) e cambi ancora disponibili. */
@@ -211,8 +214,22 @@ export class MatchSim {
     if (cfg.humanTeam !== null && cfg.mods?.startEnergy) {
       for (const p of this.teams[cfg.humanTeam]) if (!p.isGK) p.energy = cfg.mods.startEnergy;
     }
+    if (cfg.realRules) {
+      this.stats.fouls = [0, 0];
+      this.stats.corners = [0, 0];
+    }
     this.setupKickoff();
     this.events.push({ type: 'whistle', kind: 'start' });
+  }
+
+  /** Regole realistiche attive (spallate, falli più vari, ripartenze). */
+  get realRules(): boolean {
+    return !!this.cfg.realRules;
+  }
+
+  /** La palla può uscire dal campo: regole realistiche e campo senza gabbia. */
+  get outOfPlay(): boolean {
+    return this.realRules && !this.pitch.cage && !this.pitch.bumpers?.length;
   }
 
   // ---------- geometria ----------
@@ -258,6 +275,7 @@ export class MatchSim {
   setupKickoff() {
     this.phase = 'kickoff';
     this.phaseT = 1.4;
+    this.restart = null;
     const b = this.ball;
     b.owner = null;
     b.x = this.W / 2;
@@ -404,6 +422,9 @@ export class MatchSim {
         break;
       case 'freekick':
         this.updateFreeKick(dt, input);
+        break;
+      case 'restart':
+        updateRestart(this, dt, input, this.prevShoot, this.prevPass);
         break;
       case 'halftime':
         break;
@@ -702,8 +723,12 @@ export class MatchSim {
         const aim = mag > 0.15 ? Math.atan2(input.my, input.mx) : toGoal;
         if (this.attemptVolley(h, aim, 0.9, true)) return;
         if (h.tackleCd <= 0) {
-          const dir = mag > 0.15 ? Math.atan2(input.my, input.mx) : h.facing;
-          this.startSlide(h, dir);
+          const o = this.ball.owner;
+          if (o && this.canShoulder(h, o)) this.shoulderCharge(h, o);
+          else {
+            const dir = mag > 0.15 ? Math.atan2(input.my, input.mx) : h.facing;
+            this.startSlide(h, dir);
+          }
         }
       }
       if (passPressed && this.locked) {
@@ -841,6 +866,72 @@ export class MatchSim {
     p.vy = Math.sin(dir) * sp;
     p.tackleCd = 0.9;
     this.events.push({ type: 'slide', x: p.x, y: p.y });
+  }
+
+  /** Regole realistiche: il portatore avversario è abbastanza vicino per una spallata. */
+  canShoulder(p: Player, o: Player | null = this.ball.owner): boolean {
+    if (!this.realRules || !o || o.team === p.team || !p.canAct || p.tackleCd > 0) return false;
+    if (o.isGK && this.inOwnBox(o.team, o.x, o.y)) return false;
+    if (o.spKind === 'tornado' && o.spT > 0) return false;
+    return dist(p, o) < 17;
+  }
+
+  /**
+   * Spallata: corpo a corpo col portatore. Vince il più forte fisicamente (contrasto,
+   * poi velocità e controllo) e chi arriva più lanciato; da dietro è quasi sempre fallo.
+   */
+  shoulderCharge(p: Player, o: Player) {
+    const b = this.ball;
+    const ang = Math.atan2(o.y - p.y, o.x - p.x);
+    p.tackleCd = 0.8;
+    p.facing = ang;
+    p.setState('kick', 0);
+    p.vx = Math.cos(ang) * 120;
+    p.vy = Math.sin(ang) * 120;
+    // da dietro: chi carica arriva nella stessa direzione in cui corre il portatore
+    const behind = Math.cos(ang - o.facing) > 0.55;
+    const momentum = clamp((len(p.vx, p.vy) - len(o.vx, o.vy)) / 500, -0.12, 0.12);
+    const ratio = (physOf(p.def.stats) / Math.max(0.3, physOf(o.def.stats))) * (1 + momentum);
+    const tough = this.isHuman(p) ? 0.06 : (this.diff[p.team].tackle - 1.3) * 0.08;
+    const won = this.rng.chance(clamp(0.46 + (ratio - 1) * 1.3 + tough - (behind ? 0.1 : 0), 0.2, 0.85));
+    if (this.cfg.fouls && this.rng.chance(behind ? 0.5 : won ? 0.05 : 0.1)) {
+      this.events.push({ type: 'tackle', x: b.x, y: b.y, won: false, team: p.team, idx: p.idx, shoulder: true });
+      this.foul(p, o, behind ? 0.45 : 0.2);
+      return;
+    }
+    this.events.push({ type: 'tackle', x: b.x, y: b.y, won, team: p.team, idx: p.idx, shoulder: true });
+    if (won) {
+      o.setState('stun', 0.1);
+      o.pickupCd = 0.55;
+      o.vx += Math.cos(ang) * 90;
+      o.vy += Math.sin(ang) * 90;
+      this.stats.tackles[p.team]++;
+      this.chain[o.team] = 0;
+      this.addSuper(p.team, 0.1);
+      this.addEnergy(p, 0.16);
+      if (this.rng.chance(0.65)) {
+        b.owner = p;
+        b.lastTouch = p;
+        p.holdT = 0;
+        p.vx *= 0.4;
+        p.vy *= 0.4;
+      } else {
+        // la palla schizza via, libera
+        b.owner = null;
+        const a = ang + this.rng.range(-1.1, 1.1);
+        b.vx = Math.cos(a) * 140;
+        b.vy = Math.sin(a) * 140;
+        b.vz = 20;
+        b.lastTouch = o;
+        b.passTarget = null;
+      }
+    } else {
+      // rimbalza sul più forte e resta un attimo sbilanciato
+      p.setState('stun', 0.2);
+      p.vx = -Math.cos(ang) * 60;
+      p.vy = -Math.sin(ang) * 60;
+      p.pickupCd = 0.4;
+    }
   }
 
   kickBall(p: Player, dir: number, speed: number, vz: number, spin: number) {
@@ -1382,7 +1473,22 @@ export class MatchSim {
         const won = this.rng.chance(clamp(0.55 + ratio * 0.3, 0.4, 0.95));
         this.events.push({ type: 'tackle', x: b.x, y: b.y, won, team: p.team, idx: p.idx });
         if (!won && this.cfg.fouls && dist(p, owner) < 12) {
-          this.foul(p, owner);
+          if (!this.realRules) {
+            this.foul(p, owner);
+            return;
+          }
+          // regole realistiche: dipende da come entra (da dietro è quasi sempre fallo)
+          const c = Math.cos(p.facing - owner.facing);
+          const behind = c > 0.4;
+          const front = c < -0.4;
+          if (this.rng.chance(behind ? 0.8 : front ? 0.3 : 0.45)) {
+            this.foul(p, owner, behind ? 0.9 : front ? 0.4 : 0.55);
+            return;
+          }
+        }
+        if (won && this.realRules && this.cfg.fouls && Math.cos(p.facing - owner.facing) > 0.6 && this.rng.chance(0.2)) {
+          // prende prima l'uomo e poi la palla
+          this.foul(p, owner, 0.6);
           return;
         }
         if (!won && !this.cfg.fouls && this.cfg.penaltyKicks && dist(p, owner) < 12 && this.penaltyFoul(p, owner)) return;
@@ -1443,6 +1549,11 @@ export class MatchSim {
       const chance = rate * duelRatio(p.def.stats, owner.def.stats) * dt * 2.2;
       if (this.rng.chance(chance)) {
         if (this.boxFoul(p, owner)) return;
+        if (this.realRules && this.cfg.fouls && Math.cos(p.facing - owner.facing) > 0.5 && this.rng.chance(0.14)) {
+          // trattenuta o spinta da dietro
+          this.foul(p, owner, 0.25);
+          return;
+        }
         const out = this.dirOf(p.team);
         const deep = this.toTeamX(p.team, b.x) < 0.22;
         owner.pickupCd = 0.7;
@@ -1738,6 +1849,22 @@ export class MatchSim {
       }
     }
 
+    // regole realistiche: palla fuori dal campo = rimessa, angolo o rinvio
+    if (this.outOfPlay && this.phase === 'play') {
+      const lt = b.lastTouch;
+      if (b.y < -r || b.y > H + r) {
+        startRestart(this, 'rimessa', lt ? (lt.team === 0 ? 1 : 0) : 0, b.x, b.y);
+        return;
+      }
+      const mouth = b.y > this.goalTop && b.y < this.goalBottom;
+      if ((b.x < 0 || b.x > W) && !(mouth && underBar)) {
+        const defTeam: 0 | 1 = b.x < 0 ? 0 : 1;
+        if (lt && lt.team === defTeam) startRestart(this, 'angolo', defTeam === 0 ? 1 : 0, b.x, b.y);
+        else startRestart(this, 'rinvio', defTeam, b.x, b.y);
+        return;
+      }
+    }
+
     // dentro la porta: rete
     const insideLeft = b.x < 0 && b.y > this.goalTop && b.y < this.goalBottom;
     const insideRight = b.x > W && b.y > this.goalTop && b.y < this.goalBottom;
@@ -1772,7 +1899,8 @@ export class MatchSim {
       return;
     }
 
-    // sponde laterali e di fondo
+    // sponde laterali e di fondo (con le regole realistiche la palla esce: niente sponde in gioco)
+    if (this.outOfPlay && this.phase === 'play') return;
     if (b.x < r && !(inMouth && underBar)) {
       b.x = r;
       if (b.vx < 0) {
@@ -2077,17 +2205,30 @@ export class MatchSim {
   }
 
   // ---------- falli ----------
-  private foul(by: Player, victim: Player) {
+  /**
+   * Fallo. `sev` (0..1, solo regole realistiche) dice quanto è stato duro: decide cartellini
+   * e infortuni; fermare chi va da solo verso la porta (chiara occasione) costa il rosso.
+   */
+  private foul(by: Player, victim: Player, sev?: number) {
     const b = this.ball;
     // da dietro è più grave
     const behind = Math.cos(by.facing - victim.facing) > 0.4;
     let card: 'none' | 'yellow' | 'red' = 'none';
-    if (this.rng.chance(behind ? 0.08 : 0.02)) card = 'red';
-    else if (this.rng.chance(behind ? 0.6 : 0.3)) card = by.yellows >= 1 ? 'red' : 'yellow';
+    let injury: boolean;
+    if (sev === undefined) {
+      if (this.rng.chance(behind ? 0.08 : 0.02)) card = 'red';
+      else if (this.rng.chance(behind ? 0.6 : 0.3)) card = by.yellows >= 1 ? 'red' : 'yellow';
+      injury = this.rng.chance(behind ? 0.3 : 0.12);
+    } else {
+      if (this.stats.fouls) this.stats.fouls[by.team]++;
+      if (sev >= 0.5 && this.lastManFoul(by, victim) && this.rng.chance(0.5)) card = 'red';
+      else if (this.rng.chance(sev >= 0.85 ? 0.1 : 0.01)) card = 'red';
+      else if (this.rng.chance(clamp(sev * 0.75, 0.05, 0.8))) card = by.yellows >= 1 ? 'red' : 'yellow';
+      injury = this.rng.chance(sev * 0.25);
+    }
     // chi è controllato da solo (Diventa un mito) non viene espulso
     if (card === 'red' && this.locked && this.isHuman(by)) card = 'yellow';
     if (card === 'yellow') by.yellows++;
-    const injury = this.rng.chance(behind ? 0.3 : 0.12);
     if (injury) victim.injured = true;
     this.events.push({ type: 'foul', x: victim.x, y: victim.y, team: by.team, by: by.def.name, byIdx: by.idx, victim: victim.def.name, card, injury });
     this.events.push({ type: 'whistle', kind: 'kickoff' });
@@ -2125,7 +2266,17 @@ export class MatchSim {
     const gx = this.oppGoalX(victim.team);
     if (Math.abs(gx - victim.x) < FREEKICK_RANGE * this.S && Math.abs(victim.y - this.H / 2) < 190 && Math.abs(gx - victim.x) > 70) {
       this.setupFreeKick(victim, by.team);
+    } else if (this.realRules) {
+      // regole realistiche: punizione da battere a piacere (passaggio o lancio)
+      startRestart(this, 'punizione', victim.team, victim.x, victim.y, victim);
     }
+  }
+
+  /** Il fallo ferma un attaccante lanciato verso la porta senza altri difensori davanti. */
+  private lastManFoul(by: Player, victim: Player): boolean {
+    if (this.toTeamX(victim.team, victim.x) < 0.62) return false;
+    const gx = this.oppGoalX(victim.team);
+    return !this.teams[by.team].some((d) => d !== by && !d.isGK && d.out <= 0 && Math.abs(d.x - gx) < Math.abs(victim.x - gx));
   }
 
   // ---------- calci di rigore ----------
@@ -2147,7 +2298,7 @@ export class MatchSim {
     const behind = Math.cos(by.facing - victim.facing) > 0.4;
     if (!this.rng.chance(behind ? 0.7 : 0.35)) return false;
     if (this.cfg.fouls) {
-      this.foul(by, victim);
+      this.foul(by, victim, this.realRules ? (behind ? 0.6 : 0.35) : undefined);
       return true;
     }
     this.events.push({ type: 'foul', x: victim.x, y: victim.y, team: by.team, by: by.def.name, byIdx: by.idx, victim: victim.def.name, card: 'none', injury: false });

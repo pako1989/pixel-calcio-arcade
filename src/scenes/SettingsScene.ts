@@ -33,9 +33,9 @@ export class SettingsScene extends Phaser.Scene {
     this.add.rectangle(0, 0, W, H, 0x0a0816, 0.82).setOrigin(0).setInteractive();
     const g = this.add.graphics();
     const pw = 380;
-    const ph = 330;
+    const ph = 340;
     const px = W / 2 - pw / 2;
-    const py = H / 2 - ph / 2 - 4;
+    const py = Math.max(4, H / 2 - ph / 2 - 4);
     panel(g, px, py, pw, ph, 0x1b1d2e, 0x2e3250, 0.97);
     shadowTxt(this, W / 2, py + 20, 'OPZIONI', 16, '#ffd23f');
 
@@ -47,7 +47,7 @@ export class SettingsScene extends Phaser.Scene {
     let y = py + 58;
     for (const [k, label, test] of rows) {
       this.slider(px + 24, y, label, k, test);
-      y += 30;
+      y += 24;
     }
 
     const s = load().settings;
@@ -67,8 +67,8 @@ export class SettingsScene extends Phaser.Scene {
       b.setSelected(i === 0 ? s.voice : !s.voice);
       vb.push(b);
     });
-    const note = txt(this, W / 2, y + 16, 'Voce italiana non trovata su questo dispositivo', 6, '#ff9a5a').setVisible(s.voice && !commentary.available);
-    y += 34;
+    const note = txt(this, W / 2, y + 15, 'Voce italiana non trovata su questo dispositivo', 6, '#ff9a5a').setVisible(s.voice && !commentary.available);
+    y += 32;
 
     txt(this, px + 24, y, 'TUTTO L\'AUDIO', 6, '#d8dcf0').setOrigin(0, 0.5);
     const mb: Button[] = [];
@@ -82,7 +82,7 @@ export class SettingsScene extends Phaser.Scene {
       b.setSelected(i === 0 ? !s.muted : s.muted);
       mb.push(b);
     });
-    y += 28;
+    y += 26;
 
     // regola di gioco: falli, cartellini e infortuni; oppure solo i rigori per le scivolate da dietro in area
     txt(this, px + 24, y, 'FALLI E RIGORI', 6, '#d8dcf0').setOrigin(0, 0.5);
@@ -108,6 +108,33 @@ export class SettingsScene extends Phaser.Scene {
     });
     y += 32;
 
+    // regole realistiche: la palla esce (rimesse, angoli, rinvii), spallate e punizioni; arcade = sponde
+    txt(this, px + 24, y, 'REGOLE', 6, '#d8dcf0').setOrigin(0, 0.5);
+    const RULE_NOTES = ['Rimesse, angoli, rinvii, spallate e punizioni', 'Arcade: sponde ovunque, la palla non esce mai'];
+    const rnote = txt(this, W / 2, y + 15, RULE_NOTES[s.realRules !== false ? 0 : 1], 6, '#8a8fb0');
+    const rb: Button[] = [];
+    (['REALI', 'ARCADE'] as const).forEach((l, i) => {
+      const b = button(this, px + 196 + i * 62, y, 56, 20, l, () => {
+        save((d) => {
+          d.settings.realRules = i === 0;
+          // le regole vere vogliono anche falli e cartellini
+          if (i === 0) {
+            d.settings.fouls = true;
+            d.settings.penaltyKicks = true;
+          }
+        });
+        rb.forEach((x, j) => x.setSelected(j === i));
+        rnote.setText(RULE_NOTES[i]);
+        if (i === 0) {
+          fb.forEach((x, j) => x.setSelected(j === 0));
+          fnote.setText(FOUL_NOTES[0]);
+        }
+      }, { size: i === 1 ? 5 : 6 });
+      b.setSelected(i === 0 ? s.realRules !== false : s.realRules === false);
+      rb.push(b);
+    });
+    y += 32;
+
     // supermosse stile anime
     txt(this, px + 24, y, 'SUPERMOSSE', 6, '#d8dcf0').setOrigin(0, 0.5);
     const sb: Button[] = [];
@@ -120,7 +147,7 @@ export class SettingsScene extends Phaser.Scene {
       sb.push(b);
     });
     txt(this, W / 2, y + 15, 'Tasto SUPER: tiri speciali, combo e parate a barra piena', 6, '#8a8fb0');
-    y += 32;
+    y += 30;
 
     // intervallo con cambi
     txt(this, px + 24, y, 'INTERVALLO', 6, '#d8dcf0').setOrigin(0, 0.5);

@@ -117,6 +117,9 @@ export class Ball {
   }
 }
 
+/** Ripartenze delle regole realistiche: rimessa laterale, calcio d'angolo, rinvio dal fondo, punizione. */
+export type RestartKind = 'rimessa' | 'angolo' | 'rinvio' | 'punizione';
+
 export type PowerUpKind = 'fuoco' | 'turbo' | 'muro' | 'ghiaccio' | 'calamita' | 'gigante';
 
 export interface PowerUp {
@@ -141,7 +144,9 @@ export type SimEvent =
   | { type: 'bumper'; x: number; y: number; power: number }
   | { type: 'geyser'; x: number; y: number }
   | { type: 'bounce'; x: number; y: number; power: number }
-  | { type: 'tackle'; x: number; y: number; won: boolean; team: 0 | 1; idx?: number }
+  | { type: 'tackle'; x: number; y: number; won: boolean; team: 0 | 1; idx?: number; shoulder?: boolean }
+  | { type: 'out'; kind: RestartKind; team: 0 | 1; x: number; y: number }
+  | { type: 'restart'; kind: RestartKind; team: 0 | 1; human: boolean; taker: string; x: number; y: number }
   | { type: 'slide'; x: number; y: number }
   | { type: 'steal'; x: number; y: number; team: 0 | 1; idx?: number }
   | { type: 'whistle'; kind: 'start' | 'end' | 'kickoff' | 'golden' | 'half' | 'extra' }

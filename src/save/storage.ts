@@ -35,6 +35,8 @@ export interface SaveData {
     night: string;
     /** Falli, cartellini e infortuni in partita. */
     fouls: boolean;
+    /** Regole realistiche: rimesse, angoli, rinvii, spallate e punizioni (attive di serie; false = arcade con le sponde). */
+    realRules?: boolean;
     /** Supermosse dei giocatori (attive di serie). */
     specials?: boolean;
     /** Calci di rigore in partita per le scivolate da dietro in area (attivi di serie). */
@@ -90,7 +92,8 @@ const DEFAULTS: SaveData = {
     voice: true,
     weather: 'sereno',
     night: 'giorno',
-    fouls: false,
+    fouls: true,
+    realRules: true,
     formation: '1-2-1',
   },
   record: { played: 0, won: 0, drawn: 0, lost: 0, goalsFor: 0, goalsAgainst: 0 },
@@ -105,6 +108,7 @@ export function load(): SaveData {
     if (raw) {
       const d = JSON.parse(raw) as Partial<SaveData>;
       cache = { ...DEFAULTS, ...d, settings: { ...DEFAULTS.settings, ...d.settings }, record: { ...DEFAULTS.record, ...d.record } };
+      migrateRules(cache.settings);
       return cache;
     }
   } catch {
@@ -112,6 +116,16 @@ export function load(): SaveData {
   }
   cache = structuredClone(DEFAULTS);
   return cache;
+}
+
+/**
+ * Regole realistiche (rimesse, angoli, rinvii, spallate): arrivano accese, e con loro falli e
+ * cartellini, tranne per chi aveva tolto del tutto falli e rigori. Si spengono in Opzioni (REGOLE: ARCADE).
+ */
+function migrateRules(s: SaveData['settings']) {
+  if (s.realRules !== undefined) return;
+  s.realRules = true;
+  if (s.penaltyKicks !== false) s.fouls = true;
 }
 
 export function save(mut?: (d: SaveData) => void) {
