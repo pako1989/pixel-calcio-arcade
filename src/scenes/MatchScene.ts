@@ -1357,7 +1357,7 @@ export class MatchScene extends Phaser.Scene {
         }
         this.excite = 1;
         this.fx.confetti.explode(30, this.sim.ball.x, this.sim.ball.y - 30);
-        if (!demo) this.msg({ text: 'SPETTACOLO!', sub: 'Super tiro più carico', color: '#ff7ab8', big: true, ms: 1800 });
+        if (!demo) this.msg({ text: 'SPETTACOLO!', sub: 'Super tiro più carico', color: '#ff7ab8', ms: 1600 });
         break;
       case 'foul': {
         if (!quiet) {

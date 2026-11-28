@@ -9,6 +9,7 @@ import { MODES } from '../modes/modes';
 import { SPECIALS, pickSpecial, specialsOf } from '../sim/specials';
 import { PASS_LOB_T, PASS_THROUGH_T } from '../sim/match';
 import { HalftimeUi } from './halftimeUi';
+import { carrierInfo, hudTop, msgSlot } from '../ui/hudLayout';
 
 interface TouchButton {
   id: 'shoot' | 'pass' | 'sprint' | 'special';
@@ -44,6 +45,11 @@ export class HudScene extends Phaser.Scene {
   private help?: Phaser.GameObjects.Container;
 
   private voteT?: Phaser.GameObjects.Text;
+  /** Etichetta fissa con numero e nome di chi ha la palla (o del giocatore che controlli). */
+  private nameT!: Phaser.GameObjects.Text;
+  private nameKey = '';
+  /** Fino a quando è visibile il taglio della supermossa (le scritte vanno sotto). */
+  private cutinUntil = 0;
 
   constructor() {
     super('hud');
@@ -87,6 +93,10 @@ export class HudScene extends Phaser.Scene {
       .filter(Boolean)
       .join(' · ');
     if (cond) this.condT = txt(this, 0, 0, cond, 6, '#bfe6ff', { backgroundColor: '#0d0a1acc', padding: { x: 4, y: 3 } }).setOrigin(0, 0.5);
+    this.nameT = txt(this, 0, 0, '', 8, '#ffffff', { backgroundColor: '#0d0a1acc', padding: { x: 5, y: 3 } }).setVisible(false);
+    this.nameT.setShadow(1, 1, '#000000', 0, true, false);
+    this.nameKey = '';
+    this.cutinUntil = 0;
     this.pauseBtn = button(this, 0, 0, 26, 22, 'II', () => this.togglePause(true), { size: 8 });
 
     if (this.touch) {
@@ -330,6 +340,7 @@ export class HudScene extends Phaser.Scene {
     this.goldenT.setVisible(sim.goldenGoal || sim.extraTime);
     if (sim.extraTime && !sim.goldenGoal) this.goldenT.setText('SUPPLEMENTARI');
     else if (sim.goldenGoal) this.goldenT.setText('GOLDEN GOL');
+    this.drawCarrier(g);
 
     // barre super
     for (const t of [0, 1] as const) {
@@ -464,57 +475,110 @@ export class HudScene extends Phaser.Scene {
   }
 
   private showMsg(m: HudMessage) {
-    const W = this.scale.width;
-    const H = this.scale.height;
     // un messaggio alla volta
     for (const c of this.msgQueue) c.destroy();
     this.msgQueue = [];
-    const size = m.big ? 32 : 16;
-    const y = m.big ? H * 0.38 : H * 0.3;
-    const { c } = shadowTxt(this, W / 2, y, m.text, size, m.color ?? '#ffffff', '#1a1222', m.big ? 4 : 2);
+    if (msgSlot(m) === 'center') this.showCenterMsg(m);
+    else this.showTopMsg(m);
+  }
+
+  /** Messaggi grandi a gioco fermo (GOL!, FINE!...): al centro, come prima. */
+  private showCenterMsg(m: HudMessage) {
+    const W = this.scale.width;
+    const H = this.scale.height;
+    const y = H * 0.38;
+    const { c } = shadowTxt(this, W / 2, y, m.text, 32, m.color ?? '#ffffff', '#1a1222', 4);
     if (m.sub) {
-      const s = txt(this, 0, size * 0.5 + 14, m.sub, 8, '#ffffff');
+      const s = txt(this, 0, 30, m.sub, 8, '#ffffff');
       s.setShadow(1, 1, '#1a1222', 0, true, true);
       c.add(s);
     }
     c.setScale(0.2);
     this.msgQueue.push(c);
     this.tweens.add({ targets: c, scale: 1, duration: 320, ease: 'Back.easeOut' });
-    if (m.big) this.tweens.add({ targets: c, angle: { from: -4, to: 4 }, duration: 260, yoyo: true, repeat: 3 });
-    this.tweens.add({
-      targets: c,
-      alpha: 0,
-      y: y - 16,
-      delay: m.ms ?? 1100,
-      duration: 300,
-      onComplete: () => c.destroy(),
-    });
+    this.tweens.add({ targets: c, angle: { from: -4, to: 4 }, duration: 260, yoyo: true, repeat: 3 });
+    this.tweens.add({ targets: c, alpha: 0, y: y - 16, delay: m.ms ?? 1100, duration: 300, onComplete: () => c.destroy() });
+  }
+
+  /** Scritte di gioco (super tiri, supermosse, giocate, falli): piccole e semitrasparenti sotto il tabellone. */
+  private showTopMsg(m: HudMessage) {
+    const W = this.scale.width;
+    const top = hudTop(this.goldenT.visible);
+    // se c'è il taglio della supermossa, la scritta va subito sotto
+    const y = top.toastY + (this.time.now < this.cutinUntil ? top.cutinH + 4 : 0);
+    const c = this.add.container(Math.round(W / 2), y).setDepth(90);
+    const main = txt(this, 0, 0, m.text, 10, m.color ?? '#ffffff').setShadow(1, 1, '#1a1222', 0, true, true);
+    const sub = m.sub ? txt(this, 0, 11, m.sub, 6, '#ffffff').setShadow(1, 1, '#1a1222', 0, true, true) : null;
+    const w = Math.max(main.width, sub?.width ?? 0) + 14;
+    const h = sub ? 28 : 18;
+    const bg = this.add.rectangle(0, sub ? 5 : 0, w, h, 0x0d0a1a, 0.55);
+    c.add(bg);
+    c.add(main);
+    if (sub) c.add(sub);
+    c.setAlpha(0).setScale(0.85);
+    this.msgQueue.push(c);
+    this.tweens.add({ targets: c, alpha: 0.92, scale: 1, duration: 160, ease: 'Quad.easeOut' });
+    this.tweens.add({ targets: c, alpha: 0, y: y - 6, delay: Math.min(m.ms ?? 1000, 1600), duration: 260, onComplete: () => c.destroy() });
+  }
+
+  /** Nome di chi ha la palla (o di chi controlli), sempre leggibile sotto il tabellone. */
+  private drawCarrier(g: Phaser.GameObjects.Graphics) {
+    const sim = this.match.sim;
+    const info = this.match.replaying || this.halftime || this.match.launch.demo ? null : carrierInfo(sim);
+    if (!info) {
+      this.nameT.setVisible(false);
+      return;
+    }
+    const W = this.scale.width;
+    const top = hudTop(this.goldenT.visible);
+    const key = `${info.label}|${info.mine}`;
+    if (key !== this.nameKey) {
+      this.nameKey = key;
+      // giallo come la freccia sopra il giocatore che controlli, bianco per gli altri
+      this.nameT.setText(info.label).setColor(info.mine ? '#ffd23f' : '#ffffff');
+    }
+    this.nameT.setPosition(Math.round(W / 2 + 6), top.nameY).setVisible(true).setAlpha(info.owns ? 1 : 0.8);
+    // quadratino col colore della maglia
+    const cfg = this.match.launch.config;
+    const col = info.team === 0 ? cfg.home.colors : cfg.away.colors;
+    const x = Math.round(W / 2 + 6 - this.nameT.width / 2 - 12);
+    const y = top.nameY - 6;
+    g.fillStyle(0x0d0a1a, 0.8).fillRect(x - 2, y - 1, 12, 14);
+    g.fillStyle(col.shirt).fillRect(x, y + 1, 8, 10);
+    g.fillStyle(col.shirt2).fillRect(x + 3, y + 1, 2, 10);
   }
 
   /** Taglio anime: banda colorata con il nome della mossa e di chi la fa. */
   private showCutIn(m: { name: string; who: string; color: string; mine: boolean }) {
     const W = this.scale.width;
-    const H = this.scale.height;
+    // fascia stretta sotto il tabellone: non copre più il centro del campo
+    for (const q of this.msgQueue) q.destroy();
+    this.msgQueue = [];
+    const top = hudTop(this.goldenT.visible);
+    const y = top.cutinY;
+    const bw = Math.min(W - 40, 360);
+    const col = Phaser.Display.Color.HexStringToColor(m.color).color;
     const c = this.add.container(0, 0).setDepth(100);
-    const y = H * 0.36;
-    const band = this.add.rectangle(W / 2, y, W, 56, 0x0d0a1a, 0.88);
-    const stripeA = this.add.rectangle(W / 2, y - 30, W, 4, Phaser.Display.Color.HexStringToColor(m.color).color);
-    const stripeB = this.add.rectangle(W / 2, y + 30, W, 4, Phaser.Display.Color.HexStringToColor(m.color).color);
+    const band = this.add.rectangle(W / 2, y, bw, top.cutinH, 0x0d0a1a, 0.62);
+    const stripeA = this.add.rectangle(W / 2, y - top.cutinH / 2, bw, 2, col, 0.9);
+    const stripeB = this.add.rectangle(W / 2, y + top.cutinH / 2, bw, 2, col, 0.9);
     c.add([band, stripeA, stripeB]);
     // linee di velocità
     const g = this.add.graphics();
-    for (let i = 0; i < 14; i++) {
-      const ly = y - 24 + Math.random() * 48;
-      const lx = Math.random() * W;
-      g.lineStyle(1, 0xffffff, 0.25).lineBetween(lx, ly, lx + 40 + Math.random() * 80, ly);
+    for (let i = 0; i < 8; i++) {
+      const ly = y - 11 + Math.random() * 22;
+      const lx = W / 2 - bw / 2 + Math.random() * (bw - 60);
+      g.lineStyle(1, 0xffffff, 0.18).lineBetween(lx, ly, lx + 20 + Math.random() * 40, ly);
     }
     c.add(g);
-    const who = txt(this, W / 2, y - 14, m.who.toUpperCase(), 7, '#ffffff').setShadow(1, 1, '#1a1222', 0, true, true);
-    const name = shadowTxt(this, W / 2, y + 8, m.name, 14, m.color, '#1a1222', 3).c;
+    const who = txt(this, W / 2, y - 7, m.who.toUpperCase(), 6, '#ffffff').setShadow(1, 1, '#1a1222', 0, true, true);
+    const name = shadowTxt(this, W / 2, y + 5, m.name, 10, m.color, '#1a1222', 1).c;
     c.add([who, name]);
+    c.setAlpha(0.95);
     c.x = -W;
+    this.cutinUntil = this.time.now + 1300;
     this.tweens.add({ targets: c, x: 0, duration: 160, ease: 'Cubic.easeOut' });
-    this.tweens.add({ targets: c, x: W, delay: 950, duration: 200, ease: 'Cubic.easeIn', onComplete: () => c.destroy() });
+    this.tweens.add({ targets: c, x: W, alpha: 0, delay: 950, duration: 200, ease: 'Cubic.easeIn', onComplete: () => c.destroy() });
   }
 
   private showHelp() {
