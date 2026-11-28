@@ -11,6 +11,14 @@ export interface VersionEntry {
 
 export const CHANGELOG: VersionEntry[] = [
   {
+    version: 'v0.9.7',
+    items: [
+      'PERSONALIZZA: nel file anche l\'aspetto dei calciatori (pelle, capelli, taglio, barba, scarpe)',
+      'Leggenda: cambia volto dei personaggi (occhi, occhiali, fascia) nel ritratto e in campo',
+      'Colori liberi "#RRGGBB" o nomi semplici come "biondo" o "olivastra"',
+    ],
+  },
+  {
     version: 'v0.9.6',
     items: [
       'PERSONALIZZA: cambia nomi di squadre e calciatori, sigle, colori, stelle e statistiche con un file',

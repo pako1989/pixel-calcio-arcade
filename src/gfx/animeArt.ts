@@ -126,7 +126,7 @@ export interface PortraitOpts {
 
 function drawPortrait(f: Face, shirt: number, expr: Expr): Px {
   const px = new Px(PORTRAIT, PORTRAIT);
-  const skin = SKIN[Math.max(0, Math.min(SKIN.length - 1, f.skin))];
+  const skin = f.skinRgb ?? SKIN[Math.max(0, Math.min(SKIN.length - 1, f.skin))];
   const skinD = shade(skin, 0.82);
   const hair = f.hair;
   const hairHi = mix(hair, 0xffffff, 0.35);
@@ -340,10 +340,18 @@ function sepiaCanvas(cv: HTMLCanvasElement) {
   ctx.putImageData(img, 0, 0);
 }
 
+/** Impronta corta del volto: se il file PERSONALIZZA lo cambia, il ritratto si ridisegna. */
+function faceKey(f: Face): string {
+  const t = JSON.stringify(f);
+  let h = 2166136261;
+  for (let i = 0; i < t.length; i++) h = Math.imul(h ^ t.charCodeAt(i), 16777619);
+  return (h >>> 0).toString(36);
+}
+
 /** Texture del ritratto (creata una volta sola per combinazione). */
 export function portrait(scene: Phaser.Scene, id: string, face: Face, shirt: number, opts: PortraitOpts = {}): string {
   const expr = opts.expr ?? 'normale';
-  const key = `pt_${id}_${shirt.toString(16)}_${expr}${opts.sepia ? '_s' : ''}`;
+  const key = `pt_${id}_${faceKey(face)}_${shirt.toString(16)}_${expr}${opts.sepia ? '_s' : ''}`;
   if (scene.textures.exists(key)) return key;
   const cv = drawPortrait(face, shirt, expr).toCanvas();
   if (opts.sepia) sepiaCanvas(cv);
@@ -379,6 +387,13 @@ export function asPlayerDef(p: LgPlayer): PlayerDef {
     number: p.num,
     role: p.role,
     stats: { speed: 1, shot: 1, pass: 1, tackle: 1, control: 1, keeping: 1 },
-    look: { skin: p.face.skin, hair: nearestHair(p.face.hair), hairStyle: STYLE_SPRITE[p.face.style] },
+    look: {
+      skin: p.face.skin,
+      hair: nearestHair(p.face.hair),
+      hairStyle: STYLE_SPRITE[p.face.style],
+      ...(p.face.skinRgb !== undefined ? { skinRgb: p.face.skinRgb } : {}),
+      ...(p.face.exactHair ? { hairRgb: p.face.hair } : {}),
+      ...(p.face.beard ? { beard: 2 } : {}),
+    },
   };
 }

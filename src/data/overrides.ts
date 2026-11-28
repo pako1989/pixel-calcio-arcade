@@ -4,7 +4,8 @@
  * li applicano: non importa modalità né scene, così chiunque può usarlo.
  * La lettura/validazione del file sta in `custom.ts`.
  */
-import type { PlayerDef, PlayerStats, TeamDef } from '../sim/types';
+import type { PlayerDef, PlayerLook, PlayerStats, TeamDef } from '../sim/types';
+import type { Face } from '../modes/leggenda';
 
 export type StatKey = keyof PlayerStats;
 export const STAT_KEYS: StatKey[] = ['speed', 'shot', 'pass', 'tackle', 'control', 'keeping'];
@@ -13,6 +14,23 @@ export interface PlayerOv {
   name?: string;
   number?: number;
   stats?: Partial<PlayerStats>;
+  /** Aspetto: colori esatti di pelle, capelli e scarpe, taglio, barba. */
+  look?: LookOv;
+}
+
+export type LookOv = Partial<Pick<PlayerLook, 'skinRgb' | 'hairRgb' | 'hairStyle' | 'beard' | 'boots'>>;
+
+/** Volto dei personaggi della Leggenda (ritratto e sprite in campo). */
+export type FaceOv = Partial<Pick<Face, 'skinRgb' | 'hair' | 'style' | 'eyes' | 'beard' | 'glasses' | 'band'>> & { noBand?: boolean };
+
+/** Applica le modifiche al volto (copia). */
+export function applyFaceOv(f: Face, ov: FaceOv | undefined): Face {
+  if (!ov) return f;
+  const { noBand, ...rest } = ov;
+  const out: Face = { ...f, ...rest };
+  if (rest.hair !== undefined) out.exactHair = true;
+  if (noBand) delete out.band;
+  return out;
 }
 
 export interface TeamOv {
@@ -34,6 +52,7 @@ export interface LgPlayerOv {
   castName?: string;
   num?: number;
   stats?: Partial<Record<LgStatKey, number>>;
+  face?: FaceOv;
 }
 
 export interface LgTeamOv {
@@ -68,6 +87,7 @@ export function applyPlayerOv(p: PlayerDef, ov: PlayerOv | null | undefined): Pl
     name: ov.name ?? p.name,
     number: ov.number ?? p.number,
     stats: { ...p.stats, ...(ov.stats ?? {}) },
+    look: ov.look ? { ...p.look, ...ov.look } : p.look,
   };
 }
 
@@ -82,7 +102,7 @@ export function applyTeamPlayers(teamId: string, players: PlayerDef[]): PlayerDe
 }
 
 /** Squadre e personaggi della Leggenda del Pallone. */
-export function applyLgTeam<T extends { id: string; name: string; short: string; players: { id: string; name: string; num: number; drb: number; pas: number; sht: number; tck: number; blk: number; gk: number; sta: number }[] }>(t: T): T {
+export function applyLgTeam<T extends { id: string; name: string; short: string; players: { id: string; name: string; num: number; drb: number; pas: number; sht: number; tck: number; blk: number; gk: number; sta: number; face: Face }[] }>(t: T): T {
   const to = active.lgTeams[t.id];
   const anyPlayer = t.players.some((p) => active.lgPlayers[p.id]);
   if (!to && !anyPlayer) return t;
@@ -93,7 +113,7 @@ export function applyLgTeam<T extends { id: string; name: string; short: string;
     players: t.players.map((p) => {
       const po = active.lgPlayers[p.id];
       if (!po) return p;
-      return { ...p, name: po.name ?? p.name, num: po.num ?? p.num, ...(po.stats ?? {}) };
+      return { ...p, name: po.name ?? p.name, num: po.num ?? p.num, ...(po.stats ?? {}), face: applyFaceOv(p.face, po.face) };
     }),
   };
 }

@@ -3,8 +3,8 @@ import { Px, shade, mix } from './px';
 import type { PlayerDef, TeamDef } from '../sim/types';
 
 export const OUTLINE = 0x1a1222;
-export const SKIN = [0xf3cba5, 0xe2ab83, 0xc68a5e, 0x9a6440, 0x6b4428];
-export const HAIR = [0x2a1c14, 0x5c3a20, 0xd2a24c, 0x151515, 0x8e3b1a, 0xe2dccd];
+export { SKIN, HAIR, SHOE, lookSkin, lookHair } from './palette';
+import { SHOE, lookSkin, lookHair } from './palette';
 
 export const FRAME = 24;
 export type Dir = 'down' | 'up' | 'side';
@@ -24,6 +24,7 @@ interface Kit {
   socks: number;
   pattern: TeamDef['pattern'];
   gk: boolean;
+  boots: number;
 }
 
 const DIGITS: Record<number, string[]> = {
@@ -89,7 +90,7 @@ function drawTorso(P: Painter, kit: Kit, x0: number, y0: number, w: number, h: n
   for (let y = y0; y < y0 + h; y++) for (let x = x0; x < x0 + w; x++) P.p(x, y, shirtColor(kit, x, y, x0, y0, w));
 }
 
-function drawHead(P: Painter, dir: Dir, x0: number, y0: number, skin: number, hair: number, style: number, eyes: 'open' | 'closed' | 'shout') {
+function drawHead(P: Painter, dir: Dir, x0: number, y0: number, skin: number, hair: number, style: number, eyes: 'open' | 'closed' | 'shout', beard = 0) {
   // testa 6x7 con angoli arrotondati
   for (let y = 0; y < 7; y++) {
     for (let x = 0; x < 6; x++) {
@@ -133,6 +134,15 @@ function drawHead(P: Painter, dir: Dir, x0: number, y0: number, skin: number, ha
       P.p(x0 + 1, y0 + 3, 0xffffff);
       P.p(x0 + 4, y0 + 3, 0xffffff);
     }
+    if (beard === 2) {
+      // barba: guance e mento
+      const b = shade(hair, 0.9);
+      P.r(x0 + 1, y0 + 6, 4, 1, b);
+      P.p(x0, y0 + 5, b);
+      P.p(x0 + 5, y0 + 5, b);
+      P.p(x0 + 1, y0 + 5, b);
+      P.p(x0 + 4, y0 + 5, b);
+    } else if (beard === 1) P.r(x0 + 2, y0 + 6, 2, 1, shade(hair, 0.9));
     if (eyes === 'shout') P.r(x0 + 2, y0 + 5, 2, 1, 0x6a1a1a);
     return;
   }
@@ -145,11 +155,16 @@ function drawHead(P: Painter, dir: Dir, x0: number, y0: number, skin: number, ha
   P.p(x0 + 2, y0, hl);
   P.p(x0 + 4, y0 + 3, eyes === 'closed' ? shade(skin, 0.6) : OUTLINE);
   P.p(x0 + 6, y0 + 4, shade(skin, 0.9)); // naso
+  if (beard === 2) {
+    const b = shade(hair, 0.9);
+    P.p(x0 + 2, y0 + 4, b);
+    P.r(x0 + 2, y0 + 5, 3, 1, b);
+    P.r(x0 + 1, y0 + 6, 4, 1, b);
+  } else if (beard === 1) P.r(x0 + 3, y0 + 6, 2, 1, shade(hair, 0.9));
   if (eyes === 'shout') P.p(x0 + 5, y0 + 5, 0x6a1a1a);
 }
 
-const SHOE = 0x232027;
-const SHOE_HI = 0x5a5560;
+const bootHi = (c: number) => (c === SHOE ? 0x5a5560 : shade(c, 1.35));
 
 function legs(P: Painter, kit: Kit, skin: number, xl: number, yl: number, xr: number, yr: number, backDark = false) {
   // gamba = 2 px di larghezza: coscia (pelle), calzettone, scarpa
@@ -158,16 +173,16 @@ function legs(P: Painter, kit: Kit, skin: number, xl: number, yl: number, xr: nu
     P.r(x, y, 2, 1, shade(skin, f * 0.95));
     P.r(x, y + 1, 2, 2, shade(kit.socks, f));
     P.p(x + 1, y + 1, shade(kit.socks, f * 0.82));
-    P.r(x, y + 3, 2, 1, SHOE);
-    P.p(x, y + 3, SHOE_HI);
+    P.r(x, y + 3, 2, 1, kit.boots);
+    P.p(x, y + 3, bootHi(kit.boots));
   };
   draw(xl, yl, backDark);
   draw(xr, yr, false);
 }
 
 function drawUpright(P: Painter, dir: Dir, pose: Pose, kit: Kit, look: PlayerDef['look'], number: number) {
-  const skin = SKIN[look.skin % SKIN.length];
-  const hair = HAIR[look.hair % HAIR.length];
+  const skin = lookSkin(look);
+  const hair = lookHair(look);
   const glove = kit.gk ? 0xf4f4f4 : skin;
   const run = pose.startsWith('run') ? Number(pose[3]) : -1;
   const bob = run === 1 || run === 3 ? 1 : 0;
@@ -191,8 +206,8 @@ function drawUpright(P: Painter, dir: Dir, pose: Pose, kit: Kit, look: PlayerDef
       // gamba che calcia, in avanti
       P.r(12, ly, 3, 2, shade(skin, 0.95));
       P.r(15, ly, 3, 2, kit.socks);
-      P.r(18, ly, 2, 2, SHOE);
-      P.p(18, ly, SHOE_HI);
+      P.r(18, ly, 2, 2, kit.boots);
+      P.p(18, ly, bootHi(kit.boots));
     } else if (run === 0 || run === 2) {
       const front = run === 0 ? 13 : 7;
       const back = run === 0 ? 7 : 13;
@@ -214,7 +229,7 @@ function drawUpright(P: Painter, dir: Dir, pose: Pose, kit: Kit, look: PlayerDef
       P.r(tx + 5, y0 + 7, 2, 2, kit.shirt);
       P.r(tx + 7, y0 + 7, 2, 1, skin);
     }
-    drawHead(P, 'side', tx, y0, skin, hair, look.hairStyle, 'open');
+    drawHead(P, 'side', tx, y0, skin, hair, look.hairStyle, 'open', look.beard);
     return;
   }
 
@@ -266,12 +281,12 @@ function drawUpright(P: Painter, dir: Dir, pose: Pose, kit: Kit, look: PlayerDef
       P.r(tx + 8, ty + 3 + ar + drop, 2, 1, glove);
     }
   }
-  drawHead(P, dir, tx + 1, y0, skin, hair, look.hairStyle, sad ? 'closed' : cel ? 'shout' : 'open');
+  drawHead(P, dir, tx + 1, y0, skin, hair, look.hairStyle, sad ? 'closed' : cel ? 'shout' : 'open', look.beard);
 }
 
 function drawSlide(P: Painter, kit: Kit, look: PlayerDef['look']) {
-  const skin = SKIN[look.skin % SKIN.length];
-  const hair = HAIR[look.hair % HAIR.length];
+  const skin = lookSkin(look);
+  const hair = lookHair(look);
   // braccio a terra dietro
   P.r(3, 17, 3, 2, skin);
   // busto inclinato all'indietro
@@ -282,22 +297,22 @@ function drawSlide(P: Painter, kit: Kit, look: PlayerDef['look']) {
   // gambe in avanti
   P.r(14, 17, 3, 2, skin);
   P.r(17, 17, 3, 2, kit.socks);
-  P.r(20, 17, 2, 2, SHOE);
+  P.r(20, 17, 2, 2, kit.boots);
   P.r(13, 19, 3, 2, shade(skin, 0.8));
   P.r(16, 19, 3, 2, shade(kit.socks, 0.8));
-  P.r(19, 19, 2, 2, SHOE);
-  drawHead(P, 'side', 4, 6, skin, hair, look.hairStyle, 'shout');
+  P.r(19, 19, 2, 2, shade(kit.boots, 0.8));
+  drawHead(P, 'side', 4, 6, skin, hair, look.hairStyle, 'shout', look.beard);
 }
 
 function drawDive(P: Painter, kit: Kit, look: PlayerDef['look']) {
   // corpo orizzontale, testa a destra, braccia tese oltre la testa
-  const skin = SKIN[look.skin % SKIN.length];
-  const hair = HAIR[look.hair % HAIR.length];
+  const skin = lookSkin(look);
+  const hair = lookHair(look);
   const glove = 0xf4f4f4;
   // gambe a sinistra
-  P.r(1, 10, 2, 2, SHOE);
+  P.r(1, 10, 2, 2, kit.boots);
   P.r(3, 10, 3, 2, kit.socks);
-  P.r(1, 13, 2, 2, SHOE);
+  P.r(1, 13, 2, 2, shade(kit.boots, 0.8));
   P.r(3, 13, 3, 2, shade(kit.socks, 0.8));
   P.r(6, 10, 2, 5, skin);
   P.r(8, 10, 2, 5, kit.shorts);
@@ -324,6 +339,7 @@ export function makePlayerSheet(scene: Phaser.Scene, key: string, team: TeamDef,
     socks: pd.role === 'GK' ? team.colors.gk : team.colors.socks,
     pattern: team.pattern,
     gk: pd.role === 'GK',
+    boots: pd.look.boots ?? SHOE,
   };
   DIRS.forEach((dir, di) => {
     POSES.forEach((pose, pi) => {
