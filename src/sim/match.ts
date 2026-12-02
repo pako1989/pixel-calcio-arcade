@@ -461,6 +461,11 @@ export class MatchSim {
     }
   }
 
+  /** Bolgia: la squadra in svantaggio è spinta dal pubblico. */
+  pushed(team: 0 | 1): boolean {
+    return !!this.pitch.crowdPush && this.score[team] < this.score[team === 0 ? 1 : 0];
+  }
+
   /** Stanchezza attiva (con l'intervallo o con l'opzione STANCHEZZA). */
   get tiring(): boolean {
     return !!this.cfg.halftime || !!this.cfg.fatigue;
@@ -1311,7 +1316,8 @@ export class MatchSim {
 
   addSuper(team: 0 | 1, amount: number) {
     const before = this.superBar[team];
-    const mult = this.cfg.mods?.superMult ?? 1;
+    let mult = this.cfg.mods?.superMult ?? 1;
+    if (this.pushed(team)) mult *= 1.5;
     this.superBar[team] = Math.min(1, before + amount * mult);
     if (before < 1 && this.superBar[team] >= 1) this.events.push({ type: 'superReady', team });
   }
@@ -1369,6 +1375,7 @@ export class MatchSim {
     if (this.inMud(p.x, p.y)) s *= 0.62;
     if (p.isGK) s *= 1.05;
     if (p.injured) s *= 0.86;
+    if (this.pushed(p.team)) s *= 1.07;
     if (this.tiring) s *= 0.8 + 0.2 * p.fitness;
     if (p.spKind === 'tornado' && p.spT > 0) s *= 1.45;
     if (this.cfg.mods?.speedMult) s *= this.cfg.mods.speedMult;
@@ -1730,7 +1737,7 @@ export class MatchSim {
     b.y += b.vy * dt;
     b.z += b.vz * dt;
     if (b.z > 0) {
-      b.vz -= GRAVITY * dt;
+      b.vz -= GRAVITY * (this.pitch.gravity ?? 1) * dt;
       const air = Math.exp(-0.15 * dt);
       b.vx *= air;
       b.vy *= air;

@@ -81,7 +81,11 @@ export type PitchId =
   | 'molo'
   | 'flipper'
   | 'fango'
-  | 'vulcano';
+  | 'vulcano'
+  | 'palazzetto'
+  | 'luna'
+  | 'deserto'
+  | 'bolgia';
 
 /** Ostacolo rotondo in campo (fontana, statua): la palla rimbalza, i giocatori ci girano intorno. */
 export interface Obstacle {
@@ -152,6 +156,10 @@ export interface PitchDef {
   waves?: boolean;
   /** Campo a gabbia: la palla non esce mai, rimbalza sulle sponde anche con le regole realistiche. */
   cage?: boolean;
+  /** Gravità del pallone (1 = normale; sulla Luna molto meno: i palloni alti volano lontano). */
+  gravity?: number;
+  /** Bolgia: il pubblico spinge chi è in svantaggio (più veloce, barra SUPER più rapida). */
+  crowdPush?: boolean;
 }
 
 export interface MatchConfig {

@@ -310,7 +310,7 @@ export class MatchScene extends Phaser.Scene {
     this.volleyRing.setVisible(false);
 
     // --- particelle ---
-    const groundTint = pitch.id === 'spiaggia' ? 0xd9bd7c : pitch.id === 'neve' ? 0xffffff : pitch.id === 'quartiere' || pitch.id === 'piazza' ? 0x9a9ca2 : pitch.id === 'molo' ? 0xc89a6a : pitch.id === 'flipper' ? 0x39e6ff : pitch.id === 'fango' ? 0x6b4f35 : pitch.id === 'vulcano' ? 0xff8a3a : 0x6fbf5a;
+    const groundTint = pitch.id === 'spiaggia' ? 0xd9bd7c : pitch.id === 'neve' ? 0xffffff : pitch.id === 'quartiere' || pitch.id === 'piazza' ? 0x9a9ca2 : pitch.id === 'molo' ? 0xc89a6a : pitch.id === 'flipper' ? 0x39e6ff : pitch.id === 'fango' ? 0x6b4f35 : pitch.id === 'vulcano' ? 0xff8a3a : pitch.id === 'palazzetto' ? 0xc8925a : pitch.id === 'luna' ? 0xb8bcc8 : pitch.id === 'deserto' ? 0xe0bb78 : 0x6fbf5a;
     this.fx = {
       dust: this.add.particles(0, 0, 'px2', {
         lifespan: { min: 250, max: 520 },
@@ -543,7 +543,7 @@ export class MatchScene extends Phaser.Scene {
     }).setDepth(28).setScrollFactor(0);
     if (!storm) {
       // foglie (sabbia in spiaggia, cenere sul vulcano) trascinate dal vento
-      const tint = pitchId === 'spiaggia' ? [0xf0d890, 0xe0c070] : pitchId === 'vulcano' ? [0x5a5060, 0x8a7a80] : [0xc87a2a, 0xe0a030, 0x9a6a2a, 0x7aa040];
+      const tint = pitchId === 'spiaggia' || pitchId === 'deserto' ? [0xf0d890, 0xe0c070] : pitchId === 'vulcano' ? [0x5a5060, 0x8a7a80] : [0xc87a2a, 0xe0a030, 0x9a6a2a, 0x7aa040];
       this.add.particles(0, 0, 'px2', {
         x: { min: -40, max: 880 },
         y: { min: 0, max: 400 },
