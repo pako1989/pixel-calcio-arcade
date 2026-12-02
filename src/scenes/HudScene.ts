@@ -131,6 +131,13 @@ export class HudScene extends Phaser.Scene {
         if (this.match.launch.config.specials !== false) this.buttons.push(mk('special', 'SUPER', 0xd03fa4, 1));
       }
     }
+    this.cronT = undefined;
+    if (load().settings.cronaca !== false) {
+      this.cronT = txt(this, 8, 0, '', 6, '#e8ecff', { backgroundColor: '#0d0a1abb', padding: { x: 4, y: 3 }, wordWrap: { width: 200 } })
+        .setOrigin(0, 0)
+        .setAlpha(0);
+      this.match.events.on('cronaca', this.showCronaca, this);
+    }
     this.layout();
 
     this.input.on('pointerdown', this.onDown, this);
@@ -140,13 +147,6 @@ export class HudScene extends Phaser.Scene {
     this.scale.on('resize', this.layout, this);
     this.match.events.on('msg', this.showMsg, this);
     this.match.events.on('cutin', this.showCutIn, this);
-    this.cronT = undefined;
-    if (load().settings.cronaca !== false) {
-      this.cronT = txt(this, 8, 0, '', 6, '#e8ecff', { backgroundColor: '#0d0a1abb', padding: { x: 4, y: 3 }, wordWrap: { width: 200 } })
-        .setOrigin(0, 0)
-        .setAlpha(0);
-      this.match.events.on('cronaca', this.showCronaca, this);
-    }
     this.voteT = undefined;
     if (this.match.launch.spotlight !== undefined) {
       this.voteT = txt(this, this.scale.width - 42, 18, 'VOTO 6', 6, '#ffffff', { backgroundColor: '#0d0a1acc', padding: { x: 4, y: 3 } }).setOrigin(1, 0.5);
@@ -181,7 +181,7 @@ export class HudScene extends Phaser.Scene {
     document.addEventListener('visibilitychange', onHide);
     this.events.once('shutdown', () => document.removeEventListener('visibilitychange', onHide));
 
-    if (!load().settings.tutorialSeen) this.showHelp();
+    if (!load().settings.tutorialSeen || this.duo) this.showHelp();
   }
 
   /** Radar dell'11 contro 11: il campo è più grande dello schermo, quindi un riquadro mostra tutti i giocatori e la palla. */
@@ -675,7 +675,9 @@ export class HudScene extends Phaser.Scene {
     const g = this.add.graphics();
     panel(g, W / 2 - 170, H / 2 - 62, 340, 126, 0x1b1d2e, 0x2e3250, 0.94);
     c.add(g);
-    const lines = this.touch
+    const lines = this.duo
+      ? ['DUE GIOCATORI', '', 'G1 (freccia gialla): levetta e tasti a SINISTRA', 'G2 (freccia azzurra): levetta e tasti a DESTRA', 'TIRA: tieni premuto per caricare', 'PASSA: passaggio  ·  senza palla: CAMBIA', 'Tastiera: G1 WASD + F G R T  ·  G2 frecce + K L O U']
+      : this.touch
       ? ['COME SI GIOCA', '', 'Joystick a sinistra: muoviti', 'TIRA: tieni premuto per caricare', 'PASSA: passaggio (tienilo premuto: filtrante, poi pallonetto)', 'Senza palla: SCIVOLA (o SPALLA da vicino) e CAMBIA', 'SCATTO: corri più veloce', 'SUPER: supermossa a barra piena']
       : ['COME SI GIOCA', '', 'Frecce/WASD: muoviti', 'J o X: tira (tieni premuto)', 'K o Z: passa (tieni premuto: filtrante / pallonetto)', 'Senza palla J: scivolata', 'L o Shift: scatto  -  E o V: SUPERMOSSA  -  Esc: pausa'];
     lines.forEach((l, i) => c.add(txt(this, W / 2, H / 2 - 50 + i * 14, l, i === 0 ? 8 : 6, i === 0 ? '#ffd23f' : '#ffffff')));
