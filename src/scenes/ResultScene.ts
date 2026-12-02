@@ -51,7 +51,8 @@ export class ResultScene extends Phaser.Scene {
   init(d: MatchOutcome) {
     this.data_ = d;
     const r = d.result;
-    if (d.launch.config.humanTeam === 0) {
+    const duo = d.launch.mode === 'duo';
+    if (d.launch.config.humanTeam === 0 && !duo) {
       save((s) => {
         s.record.played++;
         s.record.goalsFor += r.score[0];
@@ -74,7 +75,7 @@ export class ResultScene extends Phaser.Scene {
     }
     this.report = this.makeReport(d);
     // dopo il resoconto della modalità (le coppe vinte contano per i trofei)
-    if (d.launch.config.humanTeam === 0) this.rewards(d, r.penalties ? r.penalties[0] > r.penalties[1] : r.score[0] > r.score[1]);
+    if (d.launch.config.humanTeam === 0 && !duo) this.rewards(d, r.penalties ? r.penalties[0] > r.penalties[1] : r.score[0] > r.score[1]);
   }
 
   /** Monete, esperienza dei giocatori e rivalità. */
@@ -493,9 +494,11 @@ export class ResultScene extends Phaser.Scene {
     // con i rigori conta chi ha vinto la serie
     const pa = result.penalties ? a * 100 + result.penalties[0] : a;
     const pb = result.penalties ? b * 100 + result.penalties[1] : b;
-    const title = rep?.title ?? (pa > pb ? 'VITTORIA!' : pa < pb ? 'SCONFITTA' : 'PAREGGIO');
-    const col = rep?.title ? rep.titleColor ?? '#ffffff' : pa > pb ? '#ffd23f' : pa < pb ? '#ff5a5a' : '#ffffff';
-    if (cfg.humanTeam === 0) {
+    const duo = launch.mode === 'duo';
+    const title = rep?.title ?? (duo ? (pa > pb ? 'VINCE G1!' : pa < pb ? 'VINCE G2!' : 'PAREGGIO') : pa > pb ? 'VITTORIA!' : pa < pb ? 'SCONFITTA' : 'PAREGGIO');
+    const col = rep?.title ? rep.titleColor ?? '#ffffff' : duo ? (pa < pb ? '#3fd0ff' : '#ffd23f') : pa > pb ? '#ffd23f' : pa < pb ? '#ff5a5a' : '#ffffff';
+    if (duo && pa !== pb) sfx.fanfare();
+    else if (cfg.humanTeam === 0) {
       if (pa > pb) sfx.fanfare();
       else if (pa < pb) sfx.sadJingle();
     }
@@ -622,7 +625,7 @@ export class ResultScene extends Phaser.Scene {
       button(this, rep.retry ? W / 2 + 80 : W / 2, H - 34, 140, 30, rep.next.label, () => rep.next.go(this), { color: COLORS.good, textColor: '#1a1222' });
       return;
     }
-    if (launch.mode !== 'quick') {
+    if (launch.mode !== 'quick' && launch.mode !== 'duo') {
       // partita di una modalità già registrata (non dovrebbe succedere): si torna al menu
       button(this, W / 2, H - 34, 140, 30, 'MENU', () => backToMenu(this), { color: 0x3a3d55 });
       return;

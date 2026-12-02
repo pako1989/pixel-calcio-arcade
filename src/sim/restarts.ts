@@ -210,9 +210,8 @@ export function placeRestart(sim: MatchSim) {
   b.owner = taker;
   b.lastTouch = taker;
   r.placed = true;
-  const ht = sim.humanTeam;
-  r.human = ht === r.team && (sim.locked ? sim.isHuman(taker) : true);
-  if (r.human && !sim.locked && !taker.isGK) sim.setHuman(taker.idx);
+  r.human = sim.isHumanTeam(r.team) && (sim.locked ? sim.isHuman(taker) : true);
+  if (r.human && !sim.locked && !taker.isGK) sim.setHumanFor(r.team, taker.idx);
   sim.phaseT = r.human ? RESTART_HUMAN_T : 1 + sim.rng.range(0, 0.5);
   sim.events.push({ type: 'restart', kind: r.kind, team: r.team, human: r.human, taker: taker.def.name, x: spot.x, y: spot.y });
 }

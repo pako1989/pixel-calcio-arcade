@@ -34,6 +34,23 @@ export interface HumanInput {
 
 export const NO_INPUT: HumanInput = { mx: 0, my: 0, shoot: false, pass: false, sprint: false };
 
+/** Comandi di un giocatore umano: chi controlla e cosa sta caricando. Serve al secondo giocatore. */
+export interface HumanCtl {
+  humanTeam: 0 | 1;
+  humanIdx: number;
+  charge: number;
+  charging: boolean;
+  passHold: number;
+  passCharging: boolean;
+  prevShoot: boolean;
+  prevPass: boolean;
+  prevSpecial: boolean;
+  switchCd: number;
+  callT: number;
+}
+
+const CTL_KEYS = ['humanTeam', 'humanIdx', 'charge', 'charging', 'passHold', 'passCharging', 'prevShoot', 'prevPass', 'prevSpecial', 'switchCd', 'callT'] as const;
+
 export interface DiffParams {
   speed: number;
   think: number;
@@ -131,7 +148,10 @@ export class MatchSim {
   /** Giocatori per squadra (5 o 11) e fattore di scala del campo rispetto a quello standard. */
   readonly teamSize: number;
   readonly S: number;
-  readonly humanTeam: 0 | 1 | null;
+  humanTeam: 0 | 1 | null;
+  /** Stato dei comandi del secondo giocatore (due sullo stesso telefono), o null. */
+  second: HumanCtl | null = null;
+  private input2: HumanInput = NO_INPUT;
   charge = 0;
   charging = false;
   /** Secondi per cui il giocatore tiene premuto PASSA con la palla (0 = non sta caricando). */
@@ -192,7 +212,7 @@ export class MatchSim {
     const mate = DIFFICULTY.normale;
     this.diff = [
       cfg.humanTeam === 0 ? mate : cpu,
-      cfg.humanTeam === 1 ? mate : cpu,
+      cfg.humanTeam === 1 || cfg.twoPlayer ? mate : cpu,
     ];
     let id = 0;
     [cfg.home, cfg.away].forEach((t, ti) => {
@@ -205,6 +225,9 @@ export class MatchSim {
     this.teamSize = cfg.home.players.length;
     this.S = cfg.pitch.width / 840;
     this.humanIdx = this.teamSize - 1;
+    if (cfg.twoPlayer && cfg.humanTeam === 0) {
+      this.second = { humanTeam: 1, humanIdx: this.teamSize - 1, charge: 0, charging: false, passHold: 0, passCharging: false, prevShoot: false, prevPass: false, prevSpecial: false, switchCd: 0, callT: 0 };
+    }
     this.kickoffTeam = this.rng.chance(0.5) ? 0 : 1;
     this.initialKick = this.kickoffTeam;
     const bseed = (cfg.seed ?? 1) * 31 + 7;
@@ -251,7 +274,45 @@ export class MatchSim {
     return this.humanTeam === null ? null : this.teams[this.humanTeam][this.humanIdx];
   }
   isHuman(p: Player): boolean {
-    return this.humanTeam === p.team && this.humanIdx === p.idx;
+    if (this.humanTeam === p.team && this.humanIdx === p.idx) return true;
+    const s = this.second;
+    return !!s && s.humanTeam === p.team && s.humanIdx === p.idx;
+  }
+
+  /** Il giocatore controllato dal secondo umano, se c'è. */
+  get human2(): Player | null {
+    return this.second ? this.teams[this.second.humanTeam][this.second.humanIdx] : null;
+  }
+
+  /** Scambia i comandi del primo e del secondo giocatore. */
+  private swapCtl() {
+    const s = this.second as unknown as Record<string, unknown>;
+    const me = this as unknown as Record<string, unknown>;
+    for (const k of CTL_KEYS) {
+      const v = me[k];
+      me[k] = s[k];
+      s[k] = v;
+    }
+  }
+
+  /**
+   * Esegue `fn` dal punto di vista del secondo giocatore: `human`, `charging`, `passHold`...
+   * diventano i suoi. Senza secondo giocatore esegue e basta.
+   */
+  asSecond<T>(fn: () => T): T {
+    if (!this.second) return fn();
+    this.swapCtl();
+    try {
+      return fn();
+    } finally {
+      this.swapCtl();
+    }
+  }
+
+  /** Dà il controllo di `idx` a chi guida la squadra `team` (primo o secondo giocatore). */
+  setHumanFor(team: 0 | 1, idx: number) {
+    if (this.second && this.second.humanTeam === team) this.asSecond(() => this.setHuman(idx));
+    else if (this.humanTeam === team) this.setHuman(idx);
   }
   teamHasBall(team: 0 | 1): boolean {
     return this.ball.owner !== null && this.ball.owner.team === team;
@@ -316,6 +377,7 @@ export class MatchSim {
     b.owner = kicker;
     b.lastTouch = kicker;
     if (this.humanTeam !== null) this.humanIdx = this.cfg.lockHuman ?? this.teamSize - 1;
+    if (this.second) this.second.humanIdx = this.teamSize - 1;
     this.callT = 0;
     this.charge = 0;
     this.charging = false;
@@ -397,8 +459,9 @@ export class MatchSim {
   }
 
   // ---------- ciclo principale ----------
-  update(dt: number, input: HumanInput = NO_INPUT) {
+  update(dt: number, input: HumanInput = NO_INPUT, input2: HumanInput = NO_INPUT) {
     dt = Math.min(dt, 1 / 20);
+    this.input2 = input2;
     this.phaseT -= dt;
     switch (this.phase) {
       case 'kickoff':
@@ -436,16 +499,22 @@ export class MatchSim {
         this.updateBallPhysics(dt);
         break;
       case 'freekick':
-        this.updateFreeKick(dt, input);
+        if (this.second && this.freeKick?.taker.team === this.second.humanTeam) this.asSecond(() => this.updateFreeKick(dt, input2));
+        else this.updateFreeKick(dt, input);
         break;
       case 'restart':
-        updateRestart(this, dt, input, this.prevShoot, this.prevPass);
+        if (this.second && this.restart?.team === this.second.humanTeam) this.asSecond(() => updateRestart(this, dt, input2, this.prevShoot, this.prevPass));
+        else updateRestart(this, dt, input, this.prevShoot, this.prevPass);
         break;
       case 'halftime':
         break;
     }
     this.prevShoot = input.shoot;
     this.prevPass = input.pass;
+    if (this.second) {
+      this.second.prevShoot = input2.shoot;
+      this.second.prevPass = input2.pass;
+    }
   }
 
   // ---------- intervallo e cambi ----------
@@ -484,7 +553,7 @@ export class MatchSim {
 
   /** La squadra è guidata da un giocatore umano (anche il secondo, in due sullo stesso telefono). */
   isHumanTeam(t: 0 | 1): boolean {
-    return this.humanTeam === t;
+    return this.humanTeam === t || (!!this.second && this.second.humanTeam === t);
   }
 
   /** La CPU fa uscire subito un infortunato, se ha cambi e una riserva dello stesso ruolo. */
@@ -519,7 +588,7 @@ export class MatchSim {
     }
     this.events.push({ type: 'whistle', kind: 'half' });
     // la CPU cambia da sola chi è più stanco
-    for (const t of [0, 1] as const) if (t !== this.humanTeam) this.cpuSubs(t);
+    for (const t of [0, 1] as const) if (!this.isHumanTeam(t)) this.cpuSubs(t);
   }
 
   /** La CPU sostituisce fino a due titolari stanchi con la riserva dello stesso ruolo. */
@@ -665,6 +734,12 @@ export class MatchSim {
 
     // decisioni
     this.handleHuman(dt, input);
+    if (this.second) {
+      this.asSecond(() => {
+        if (this.callT > 0) this.callT -= dt;
+        this.handleHuman(dt, this.input2);
+      });
+    }
     for (const p of this.players) {
       p.kickCd -= dt;
       p.tackleCd -= dt;
@@ -700,6 +775,7 @@ export class MatchSim {
     this.updateBallPhysics(dt);
     this.handleBallPickup();
     this.autoSwitch(dt);
+    if (this.second) this.asSecond(() => this.autoSwitch(dt));
   }
 
   // ---------- umano ----------
@@ -1306,7 +1382,7 @@ export class MatchSim {
     if (this.tacticT > 0) return;
     this.tacticT = 3;
     for (const t of [0, 1] as const) {
-      if (t === this.humanTeam) continue;
+      if (this.isHumanTeam(t)) continue;
       const diff = this.score[t] - this.score[1 - t];
       const late = this.timeLeft < this.cfg.durationSec * 0.45 || this.goldenGoal;
       const next: Tactic = late && diff < 0 ? 'attacco' : late && diff > 0 ? 'difesa' : 'equilibrio';
@@ -1343,7 +1419,7 @@ export class MatchSim {
     if (!this.specialsOn || p.out > 0) return;
     let mult = this.cfg.mods?.specialMult ?? 1;
     // la CPU si carica più o meno in fretta a seconda della difficoltà
-    if (this.humanTeam !== p.team && this.humanTeam !== null) {
+    if (!this.isHumanTeam(p.team) && this.humanTeam !== null) {
       mult *= this.cfg.difficulty === 'facile' ? 0.6 : this.cfg.difficulty === 'difficile' ? 1.15 : 0.9;
     }
     const before = p.energy;
@@ -2077,7 +2153,7 @@ export class MatchSim {
     b.spin = 0;
     p.holdT = 0;
     if (s > 30) p.facing = Math.atan2(p.y - b.y, p.x - b.x) + Math.PI; // si gira verso la palla
-    if (p.team !== this.humanTeam || !this.isHuman(p)) {
+    if (!this.isHuman(p)) {
       // l'IA guarda verso la porta avversaria dopo lo stop
       if (!this.isHuman(p)) p.facing = Math.atan2(this.H / 2 - p.y, this.oppGoalX(p.team) - p.x);
     } else if (this.toTeamX(p.team, b.x) < 0.14) {
@@ -2316,7 +2392,7 @@ export class MatchSim {
         o.y = clamp(o.y, 4, this.H - 4);
       }
     }
-    if (this.humanTeam === victim.team && !this.locked) this.setHuman(victim.idx);
+    if (this.isHumanTeam(victim.team) && !this.locked) this.setHumanFor(victim.team, victim.idx);
     // in area: calcio di rigore
     if (this.inOwnBox(by.team, victim.x, victim.y) && !victim.isGK) {
       this.setupPenalty(victim, by.team);
@@ -2413,7 +2489,7 @@ export class MatchSim {
     this.passHold = 0;
     const human = this.humanTeam;
     // la mini-sfida si gioca se tocca all'umano tirare o parare; con un solo giocatore controllato solo se tira lui
-    const interactive = human !== null && (!this.locked || (taker.team === human && taker.idx === this.cfg.lockHuman));
+    const interactive = human !== null && !this.second && (!this.locked || (taker.team === human && taker.idx === this.cfg.lockHuman));
     this.penalty = { taker, keeper, team: taker.team, interactive };
     this.phase = 'penalty';
     this.phaseT = 2.4;

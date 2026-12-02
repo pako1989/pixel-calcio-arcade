@@ -72,6 +72,10 @@ export class MatchScene extends Phaser.Scene {
   private celebration = 'salto';
   private markG!: Phaser.GameObjects.Graphics;
   ctrl = new Controls();
+  /** Comandi del secondo giocatore (due sullo stesso telefono). */
+  ctrl2 = new Controls();
+  private marker2?: Phaser.GameObjects.Image;
+  private ring2?: Phaser.GameObjects.Image;
   private ps: PSprite[] = [];
   private ball!: Phaser.GameObjects.Sprite;
   /** Secondo pallone del Tiro Gemello. */
@@ -308,6 +312,13 @@ export class MatchScene extends Phaser.Scene {
     this.marker.setVisible(hasHuman);
     this.passRing.setVisible(false);
     this.volleyRing.setVisible(false);
+    // secondo giocatore: freccia e cerchio azzurri
+    this.marker2 = undefined;
+    this.ring2 = undefined;
+    if (sim.second) {
+      this.ring2 = this.add.image(0, 0, 'ring').setTint(0x3fd0ff).setAlpha(0.9).setDepth(3.5);
+      this.marker2 = this.add.image(0, 0, 'marker').setTint(0x3fd0ff).setDepth(26);
+    }
 
     // --- particelle ---
     const groundTint = pitch.id === 'spiaggia' ? 0xd9bd7c : pitch.id === 'neve' ? 0xffffff : pitch.id === 'quartiere' || pitch.id === 'piazza' ? 0x9a9ca2 : pitch.id === 'molo' ? 0xc89a6a : pitch.id === 'flipper' ? 0x39e6ff : pitch.id === 'fango' ? 0x6b4f35 : pitch.id === 'vulcano' ? 0xff8a3a : pitch.id === 'palazzetto' ? 0xc8925a : pitch.id === 'luna' ? 0xb8bcc8 : pitch.id === 'deserto' ? 0xe0bb78 : 0x6fbf5a;
@@ -467,7 +478,8 @@ export class MatchScene extends Phaser.Scene {
     cam.setBounds(-MARGIN + 20, -MARGIN + 10, W + MARGIN * 2 - 40, H + MARGIN * 2 - 20);
     cam.setRoundPixels(true);
     // nella Partita grande (11 contro 11) si inquadra più campo
-    cam.setZoom(this.launch.demo ? 1 : sim.teamSize > 5 ? 0.95 : 1.3);
+    // in due sullo stesso telefono si inquadra più campo: ognuno deve vedere il suo giocatore
+    cam.setZoom(this.launch.demo ? 1 : sim.teamSize > 5 ? 0.95 : sim.second ? 1.05 : 1.3);
     this.baseZoom = cam.zoom;
     this.camPt = { x: W / 2, y: H / 2 };
     cam.centerOn(W / 2, H / 2);
@@ -482,6 +494,8 @@ export class MatchScene extends Phaser.Scene {
       pass: K.K, pass2: K.Z,
       sprint: K.L, sprint2: K.SHIFT, sprint3: K.C,
       special: K.E, special2: K.V,
+      p1shoot: K.F, p1pass: K.G, p1sprint: K.R, p1special: K.T,
+      p2shoot: K.K, p2pass: K.L, p2sprint: K.O, p2special: K.U,
     }) as Record<string, Phaser.Input.Keyboard.Key>;
 
     this.scale.on('resize', this.onResize, this);
@@ -684,6 +698,10 @@ export class MatchScene extends Phaser.Scene {
   }
 
   private readKeyboard() {
+    if (this.sim.second) {
+      this.readKeyboardDuo();
+      return;
+    }
     const k = this.keys;
     const c = this.ctrl;
     let kx = 0;
@@ -704,6 +722,24 @@ export class MatchScene extends Phaser.Scene {
     c.pass = c.tPass || k.pass.isDown || k.pass2.isDown;
     c.sprint = c.tSprint || k.sprint.isDown || k.sprint2.isDown || k.sprint3.isDown;
     c.special = c.tSpecial || k.special.isDown || k.special2.isDown;
+  }
+
+  /** Due giocatori alla tastiera: G1 WASD + F/G/R/T, G2 frecce + K/L/O/U (il tocco vale sempre). */
+  private readKeyboardDuo() {
+    const k = this.keys;
+    const read = (c: Controls, l: boolean, r: boolean, u: boolean, d: boolean, sh: boolean, pa: boolean, sp: boolean, su: boolean) => {
+      const kx = (r ? 1 : 0) - (l ? 1 : 0);
+      const ky = (d ? 1 : 0) - (u ? 1 : 0);
+      const kl = Math.hypot(kx, ky) || 1;
+      c.mx = kx || ky ? kx / kl : c.tMx;
+      c.my = kx || ky ? ky / kl : c.tMy;
+      c.shoot = c.tShoot || sh;
+      c.pass = c.tPass || pa;
+      c.sprint = c.tSprint || sp;
+      c.special = c.tSpecial || su;
+    };
+    read(this.ctrl, k.a.isDown, k.d.isDown, k.w.isDown, k.s.isDown, k.p1shoot.isDown, k.p1pass.isDown, k.p1sprint.isDown, k.p1special.isDown);
+    read(this.ctrl2, k.left.isDown, k.right.isDown, k.up.isDown, k.down.isDown, k.shoot.isDown || k.p2shoot.isDown, k.p2pass.isDown, k.p2sprint.isDown, k.p2special.isDown);
   }
 
   // ---------- replay ----------
@@ -838,7 +874,7 @@ export class MatchScene extends Phaser.Scene {
     layer.setScale(1 / cam.zoom).setPosition(W / 2 - W / 2 / cam.zoom, H / 2 - H / 2 / cam.zoom);
 
     this.replay = { frames, goalOffset, head: 0, live: this.snap(), liveZoom, layer, speedBadge, goalBanner, bannerShown: false };
-    for (const o of [this.marker, this.hintMarker, this.ring, this.passRing, this.volleyRing]) o.setVisible(false);
+    for (const o of [this.marker, this.hintMarker, this.ring, this.passRing, this.volleyRing, this.marker2, this.ring2]) o?.setVisible(false);
     this.chargeG.clear();
     this.events.emit('replay', true);
   }
@@ -856,6 +892,8 @@ export class MatchScene extends Phaser.Scene {
     const hasHuman = this.launch.config.humanTeam !== null;
     this.marker.setVisible(hasHuman);
     this.ring.setVisible(hasHuman);
+    this.marker2?.setVisible(true);
+    this.ring2?.setVisible(true);
     this.syncSprites(0);
     this.events.emit('replay', false);
   }
@@ -920,7 +958,7 @@ export class MatchScene extends Phaser.Scene {
       let n = 0;
       while (this.acc >= STEP && n < 5) {
         this.prevOwner = this.sim.ball.owner;
-        this.sim.update(STEP, this.launch.demo ? undefined : this.ctrl);
+        this.sim.update(STEP, this.launch.demo ? undefined : this.ctrl, this.sim.second ? this.ctrl2 : undefined);
         this.acc -= STEP;
         n++;
         this.handleEvents();
@@ -1140,7 +1178,7 @@ export class MatchScene extends Phaser.Scene {
           const mine = human === e.team;
           this.msg({
             text: 'GOL!',
-            sub: e.bonus ? `${e.scorer}  ·  VALE ${1 + e.bonus}!` : e.scorer,
+            sub: e.bonus ? e.scorer + '  ·  VALE ' + (1 + e.bonus) + '!' : e.scorer,
             color: human === null || mine ? '#ffd23f' : '#ff5a5a',
             big: true,
             ms: 2600,
@@ -1790,6 +1828,32 @@ export class MatchScene extends Phaser.Scene {
       }
     }
 
+    // secondo giocatore: freccia azzurra, carica del tiro e del passaggio
+    const h2 = sim.human2;
+    if (h2 && this.marker2 && this.ring2) {
+      const bob = Math.sin(t * 6 + 1) * 1.5;
+      this.marker2.setPosition(Math.round(h2.x), Math.round(h2.y - 30 + bob));
+      this.ring2.setPosition(Math.round(h2.x), Math.round(h2.y + 1));
+      sim.asSecond(() => {
+        const w = 22;
+        const x = Math.round(h2.x - w / 2);
+        const y = Math.round(h2.y - 40);
+        const c = sim.charging ? sim.charge : sim.passCharging ? Math.min(1, sim.passHold / PASS_LOB_T) : -1;
+        if (c >= 0 && (sim.charging || sim.passHold > 0.12)) {
+          const col = sim.charging ? (c < 0.5 ? 0x5be37d : c < 0.85 ? 0xffd23f : 0xff5a3a) : sim.passHold >= PASS_LOB_T ? 0xff8ad8 : sim.passHold >= PASS_THROUGH_T ? 0x6ae6ff : 0xffffff;
+          this.chargeG.fillStyle(0x1a1222).fillRect(x - 1, y - 1, w + 2, 5);
+          this.chargeG.fillStyle(0x3a3d55).fillRect(x, y, w, 3);
+          this.chargeG.fillStyle(col).fillRect(x, y, Math.round(w * c), 3);
+        }
+        if (!h2.isGK && (h2.stamina < 0.98 || h2.sprinting)) {
+          const sw = 18;
+          const col = h2.stamina > 0.5 ? 0x5be37d : h2.stamina > 0.2 ? 0xffd23f : 0xff5a3a;
+          this.chargeG.fillStyle(0x1a1222, 0.85).fillRect(Math.round(h2.x - sw / 2) - 1, Math.round(h2.y + 9) - 1, sw + 2, 4);
+          this.chargeG.fillStyle(col).fillRect(Math.round(h2.x - sw / 2), Math.round(h2.y + 9), Math.round(sw * h2.stamina), 2);
+        }
+      });
+    }
+
     // power-up
     const alive = new Set<number>();
     for (const pu of sim.powerUps) {
@@ -1859,7 +1923,7 @@ export class MatchScene extends Phaser.Scene {
       const ahead = rs.kind === 'angolo' ? 110 : 80;
       tx = b.x + Math.cos(rs.aim) * ahead * sim.S;
       ty = b.y + Math.sin(rs.aim) * ahead * sim.S;
-    } else if (h && sim.phase === 'play') {
+    } else if (h && sim.phase === 'play' && !sim.second) {
       // con un solo giocatore la telecamera segue di più lui
       const w = sim.locked ? 0.4 : 0.2;
       tx = tx * (1 - w) + h.x * w;
