@@ -11,6 +11,7 @@ import type { SurvivalRecord, SurvivalState } from '../modes/survival';
 import type { DuelloRecord } from '../modes/duello';
 import type { WorldTourState } from '../modes/worldTour';
 import type { FormationId } from '../sim/types';
+import type { StranaSave } from '../modes/strana';
 
 const KEY = 'pixel-calcio-arcade:v1';
 
@@ -78,6 +79,8 @@ export interface SaveData {
   duello?: DuelloRecord;
   /** Street World Tour: campagna internazionale. */
   worldTour?: WorldTourState;
+  /** Partita del giorno con la regola strana (Sala giochi). */
+  strana?: StranaSave;
 }
 
 const DEFAULTS: SaveData = {

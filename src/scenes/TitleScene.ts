@@ -4,7 +4,7 @@ import { button, fadeIn, panel, shadowTxt, txt } from '../ui/ui';
 import { goFullscreen, isTouch } from '../ui/fullscreen';
 import { sfx } from '../audio/sfx';
 import { music } from '../audio/music';
-import { dailyState } from '../modes/daily';
+import { dailyState, today } from '../modes/daily';
 import { load } from '../save/storage';
 import { CHANGELOG, VERSION_TAG } from '../ui/version';
 import { openPersonalizza } from '../ui/personalizza';
@@ -129,6 +129,14 @@ export class TitleScene extends Phaser.Scene {
       this.scene.launch('club');
       this.scene.stop();
     }, { color: 0x2f9a8a, badge: sfide > 0 ? `${sfide} SFIDE OGGI` : `${coins} MONETE`, size: 6 });
+    const strana = load().strana;
+    const stranaWon = strana?.day === today() && strana.won;
+    button(this, W - 82, H - 234, 140, 26, 'SALA GIOCHI', () => {
+      if (isTouch()) goFullscreen();
+      sfx.unlock();
+      this.scene.launch('extra');
+      this.scene.stop();
+    }, { color: 0xd02f6f, badge: stranaWon ? 'SFIDA VINTA' : 'REGOLA DEL GIORNO', size: 6 });
     button(this, W - 82, H - 200, 140, 26, 'PERSONALIZZA', () => {
       sfx.unlock();
       openPersonalizza(() => this.rebuild());

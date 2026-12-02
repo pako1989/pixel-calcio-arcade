@@ -137,7 +137,7 @@ export type SimEvent =
   | { type: 'pass'; x: number; y: number; team: 0 | 1; idx?: number; kind?: 'filtrante' | 'pallonetto' }
   | { type: 'chain'; team: 0 | 1; n: number; x: number; y: number }
   | { type: 'mentality'; team: 0 | 1; tactic: Tactic }
-  | { type: 'goal'; team: 0 | 1; scorer: string; x: number; y: number; own: boolean; idx?: number; volley?: 'volo' | 'rovesciata' | null; banked?: boolean; long?: boolean; superGoal?: boolean; special?: string; pen?: boolean }
+  | { type: 'goal'; team: 0 | 1; scorer: string; x: number; y: number; own: boolean; idx?: number; volley?: 'volo' | 'rovesciata' | null; banked?: boolean; long?: boolean; superGoal?: boolean; special?: string; pen?: boolean; bonus?: number }
   | { type: 'save'; x: number; y: number; catch: boolean; team: 0 | 1; idx?: number }
   | { type: 'post'; x: number; y: number }
   | { type: 'wall'; x: number; y: number; power: number }

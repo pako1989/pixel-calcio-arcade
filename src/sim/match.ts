@@ -339,7 +339,18 @@ export class MatchSim {
     const isLong = !own && !!scorerP && !!b.shotFrom && Math.abs(gx - b.shotFrom.x) > 330;
     const isBanked = !own && !!scorerP && !!b.shotFrom && !isLong && b.banked;
     this.scorers.push({ team, name, time: this.elapsed });
+    // regole strane: punti in più per i gol speciali o negli ultimi secondi
+    let bonus = 0;
+    const gb = this.cfg.mods?.goalBonus;
+    if (gb && !own) {
+      if (isLong) bonus += gb.long ?? 0;
+      if (b.volley) bonus += gb.volley ?? 0;
+      if (b.superShot || b.special) bonus += gb.special ?? 0;
+    }
+    if (this.cfg.mods?.finalDouble && this.timeLeft <= this.cfg.mods.finalDouble && !this.goldenGoal) bonus += 1;
+    this.score[team] += bonus;
     this.events.push({
+      bonus: bonus || undefined,
       type: 'goal',
       team,
       scorer: name,
@@ -399,7 +410,7 @@ export class MatchSim {
         this.updatePlayersIdle(dt, true);
         this.updateBallPhysics(dt);
         if (this.phaseT <= 0) {
-          if (this.goldenGoal || (this.timeLeft <= 0 && this.score[0] !== this.score[1])) {
+          if (this.goldenGoal || this.cfg.mods?.suddenDeath || (this.timeLeft <= 0 && this.score[0] !== this.score[1])) {
             this.endMatch();
           } else {
             this.setupKickoff();
@@ -641,6 +652,7 @@ export class MatchSim {
       if (this.ice[t] > 0) this.ice[t] -= dt;
       if (this.magnet[t] > 0) this.magnet[t] -= dt;
       if (this.giant[t] > 0) this.giant[t] -= dt;
+      if (this.cfg.mods?.giantBall) this.giant[t] = Math.max(this.giant[t], 1);
     }
     if (this.tiring) this.updateFitness(dt);
     this.updateWind(dt);

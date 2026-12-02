@@ -1140,7 +1140,7 @@ export class MatchScene extends Phaser.Scene {
           const mine = human === e.team;
           this.msg({
             text: 'GOL!',
-            sub: e.scorer,
+            sub: e.bonus ? `${e.scorer}  ·  VALE ${1 + e.bonus}!` : e.scorer,
             color: human === null || mine ? '#ffd23f' : '#ff5a5a',
             big: true,
             ms: 2600,

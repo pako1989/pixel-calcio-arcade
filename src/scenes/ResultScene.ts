@@ -19,6 +19,7 @@ import { applyConquistaResult, CITIES, CQ_GOAL_TEXT } from '../modes/conquista';
 import { applySurvivalMatch, SURVIVAL_RULES } from '../modes/survival';
 import { applyWorldTourResult, WORLD_STAGES, WT_GOAL_TEXT } from '../modes/worldTour';
 import { sfx } from '../audio/sfx';
+import { applyStrana, STRANE } from '../modes/strana';
 import { music } from '../audio/music';
 
 interface ReportLine {
@@ -235,6 +236,25 @@ export class ResultScene extends Phaser.Scene {
         retry: false,
         next: { label: 'CLUB', go: (s) => backToScene(s, 'manager') },
       };
+    }
+    if (d.launch.mode === 'sfida') {
+      const sd = d.launch.modeData as { day?: string; rule?: string } | undefined;
+      const rule = STRANE.find((r) => r.id === sd?.rule);
+      const pa = d.result.penalties ? a * 100 + d.result.penalties[0] : a;
+      const pb = d.result.penalties ? b * 100 + d.result.penalties[1] : b;
+      const won = pa > pb;
+      let got = { coins: 0, first: false };
+      save((s) => {
+        s.strana = s.strana ?? { day: sd?.day ?? '', won: false, tries: 0, streak: 0, total: 0 };
+        got = applyStrana(s.strana, won, sd?.day);
+        if (got.coins) progressOf().coins += got.coins;
+      });
+      const st = load().strana!;
+      const lines: ReportLine[] = [{ text: `REGOLA: ${rule?.name ?? '?'}`, color: '#ff7ab8' }];
+      if (got.first) lines.push({ text: `Sfida del giorno vinta!  +${got.coins} monete`, color: '#5be37d' }, { text: `Serie: ${st.streak} giorn${st.streak === 1 ? 'o' : 'i'} di fila`, color: '#ffd23f' });
+      else if (won) lines.push({ text: 'Vinta di nuovo! Il premio era già tuo oggi.', color: '#5be37d' });
+      else lines.push({ text: 'Niente da fare... riprova, la regola resta fino a domani!', color: '#ff9a9a' });
+      return { title: won ? 'SFIDA VINTA!' : undefined, titleColor: '#ff7ab8', lines, retry: true, next: { label: 'SALA GIOCHI', go: (s) => backToScene(s, 'extra') } };
     }
     if (d.launch.mode === 'missioni') {
       const m = MISSIONS.find((x) => x.id === md.mission);

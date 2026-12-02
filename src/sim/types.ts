@@ -236,6 +236,14 @@ export interface MatchMods {
   startWall?: number;
   /** Secondi iniziali di Turbo per la squadra umana. */
   startTurbo?: number;
+  /** Pallone gigante per tutta la partita (tiri potenti e rimbalzi alti). */
+  giantBall?: boolean;
+  /** Chi segna per primo vince: dopo il primo gol la partita finisce. */
+  suddenDeath?: boolean;
+  /** Punti in più per i gol speciali: da lontano, al volo (e rovesciata), col super tiro o una supermossa. */
+  goalBonus?: { long?: number; volley?: number; special?: number };
+  /** Negli ultimi N secondi ogni gol vale un punto in più. */
+  finalDouble?: number;
 }
 
 export interface MatchStats {
