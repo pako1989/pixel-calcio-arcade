@@ -180,6 +180,11 @@ export interface MatchConfig {
   /** Falli, cartellini e infortuni. */
   fouls?: boolean;
   /**
+   * Stanchezza per tutta la partita (anche senza intervallo): chi corre tanto rallenta,
+   * stanco e in scatto rischia lo stiramento, e i cambi si fanno anche dalla pausa.
+   */
+  fatigue?: boolean;
+  /**
    * Regole realistiche: la palla esce dal campo (rimesse laterali, calci d'angolo, rinvii dal fondo,
    * tranne sui campi a gabbia), spallate, falli più vari con cartellini e punizioni battute a piacere.
    * Spente = gioco arcade com'era (sponde ovunque).

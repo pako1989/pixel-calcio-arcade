@@ -50,6 +50,9 @@ export class HudScene extends Phaser.Scene {
   private nameKey = '';
   /** Fino a quando è visibile il taglio della supermossa (le scritte vanno sotto). */
   private cutinUntil = 0;
+  /** Telecronaca scritta: ultima riga in alto a sinistra. */
+  private cronT?: Phaser.GameObjects.Text;
+  private cronHide?: Phaser.Time.TimerEvent;
 
   constructor() {
     super('hud');
@@ -123,6 +126,13 @@ export class HudScene extends Phaser.Scene {
     this.scale.on('resize', this.layout, this);
     this.match.events.on('msg', this.showMsg, this);
     this.match.events.on('cutin', this.showCutIn, this);
+    this.cronT = undefined;
+    if (load().settings.cronaca !== false) {
+      this.cronT = txt(this, 8, 0, '', 6, '#e8ecff', { backgroundColor: '#0d0a1abb', padding: { x: 4, y: 3 }, wordWrap: { width: 200 } })
+        .setOrigin(0, 0)
+        .setAlpha(0);
+      this.match.events.on('cronaca', this.showCronaca, this);
+    }
     this.voteT = undefined;
     if (this.match.launch.spotlight !== undefined) {
       this.voteT = txt(this, this.scale.width - 42, 18, 'VOTO 6', 6, '#ffffff', { backgroundColor: '#0d0a1acc', padding: { x: 4, y: 3 } }).setOrigin(1, 0.5);
@@ -139,6 +149,7 @@ export class HudScene extends Phaser.Scene {
       this.scale.off('resize', this.layout, this);
       this.match.events.off('msg', this.showMsg, this);
       this.match.events.off('cutin', this.showCutIn, this);
+      this.match.events.off('cronaca', this.showCronaca, this);
       this.input.off('pointerdown', this.onDown, this);
       this.input.off('pointermove', this.onMove, this);
       this.input.off('pointerup', this.onUp, this);
@@ -215,6 +226,10 @@ export class HudScene extends Phaser.Scene {
     this.goalT?.setPosition(W / 2, H - 12);
     this.windT?.setPosition(46, 14);
     this.condT?.setPosition(8, this.windT ? 46 : 14);
+    if (this.cronT) {
+      const top = this.condT ? this.condT.y + 12 : this.windT ? 42 : 8;
+      this.cronT.setPosition(8, top).setWordWrapWidth(Math.max(120, W / 2 - 108));
+    }
     this.pauseBtn.c.setPosition(W - 22, 18);
     this.voteT?.setPosition(W - 42, 18);
     // pulsanti touch: arco in basso a destra
@@ -500,6 +515,20 @@ export class HudScene extends Phaser.Scene {
     this.tweens.add({ targets: c, alpha: 0, y: y - 16, delay: m.ms ?? 1100, duration: 300, onComplete: () => c.destroy() });
   }
 
+  /** Telecronaca scritta: una riga alla volta in alto a sinistra, che sparisce dopo qualche secondo. */
+  private showCronaca(l: { minute: number; text: string; team?: 0 | 1; key: boolean }) {
+    const t = this.cronT;
+    if (!t || this.match.replaying) return;
+    const cfg = this.match.launch.config;
+    t.setText(`${l.minute}' ${l.text}`).setColor(l.key ? '#ffffff' : '#c8cce4');
+    const col = l.team === undefined ? undefined : l.team === 0 ? cfg.home.colors.shirt : cfg.away.colors.shirt;
+    t.setStroke(col !== undefined ? '#' + col.toString(16).padStart(6, '0') : '#000000', 0);
+    this.tweens.killTweensOf(t);
+    t.setAlpha(0.95);
+    this.cronHide?.remove();
+    this.cronHide = this.time.delayedCall(l.key ? 4200 : 2800, () => this.tweens.add({ targets: t, alpha: 0, duration: 400 }));
+  }
+
   /** Scritte di gioco (super tiri, supermosse, giocate, falli): piccole e semitrasparenti sotto il tabellone. */
   private showTopMsg(m: HudMessage) {
     const W = this.scale.width;
@@ -643,6 +672,17 @@ export class HudScene extends Phaser.Scene {
       }, { color: 0x2a7a5a, size: 6 });
       const b3 = button(this, W / 2, H / 2 + 96, 180, 26, this.match.launch.mode === 'quick' ? 'ESCI AL MENU' : 'ABBANDONA', () => this.quit(), { color: 0x8a3040 });
       c.add([b1.c, bs.c, bt.c, b3.c]);
+      // stanchezza attiva: cambi anche a partita in corso (stessa schermata dell'intervallo)
+      const sim = this.match.sim;
+      if (sim.cfg.fatigue && sim.humanTeam !== null && !sim.locked) {
+        const hurt = sim.teams[sim.humanTeam].some((p) => p.injured && !p.isGK);
+        const bc = button(this, W / 2 + 140, H / 2 - 48, 84, 26, `CAMBI ${sim.subsLeft[sim.humanTeam]}`, () => this.openSubs(), {
+          color: hurt ? 0xc0402a : 0x2a5a4a,
+          size: 6,
+          badge: hurt ? 'INFORT.' : undefined,
+        });
+        c.add(bc.c);
+      }
       this.pauseLayer = c;
       this.ctrlG.clear();
     } else {
@@ -650,6 +690,17 @@ export class HudScene extends Phaser.Scene {
       this.pauseLayer = undefined;
       this.scene.resume('match');
     }
+  }
+
+  /** Cambi dalla pausa: la schermata dell'intervallo, con RIPRENDI al posto del secondo tempo. */
+  private openSubs() {
+    const sim = this.match.sim;
+    this.pauseLayer?.setVisible(false);
+    const ui = new HalftimeUi(this, sim, () => {
+      ui.destroy();
+      this.pauseLayer?.setVisible(true);
+      this.togglePause(false);
+    }, { title: 'CAMBI', resume: 'RIPRENDI', anytime: true });
   }
 
   /** Accende o spegne le supermosse a partita in corso (per entrambe le squadre). */

@@ -418,6 +418,50 @@ export class ResultScene extends Phaser.Scene {
     }
     return undefined;
   }
+  /** Riquadro con la telecronaca scritta: momenti chiave, sfogliabili a pagine. */
+  private cronacaSheet(lines: NonNullable<MatchOutcome['cronaca']>): Phaser.GameObjects.Container {
+    const W = this.scale.width;
+    const cfg = this.data_.launch.config;
+    const c = this.add.container(0, 0).setDepth(8);
+    const g = this.add.graphics();
+    c.add(g);
+    panel(g, W / 2 - 170, 8, 340, 300, 0x14182a, 0x3fd0ff, 0.98);
+    c.add(txt(this, W / 2, 22, 'CRONACA DELLA PARTITA', 8, '#3fd0ff'));
+    const body = this.add.container(0, 0);
+    c.add(body);
+    const per = 11;
+    const pages = Math.max(1, Math.ceil(lines.length / per));
+    let page = 0;
+    const pageT = txt(this, W / 2, 292, '', 6, '#8a8fb0');
+    c.add(pageT);
+    const draw = () => {
+      body.removeAll(true);
+      let y = 40;
+      for (const l of lines.slice(page * per, page * per + per)) {
+        const col = l.team === undefined ? 0x8a8fb0 : l.team === 0 ? cfg.home.colors.shirt : cfg.away.colors.shirt;
+        const bar = this.add.rectangle(W / 2 - 160, y + 1, 3, 14, col).setOrigin(0, 0);
+        const m = txt(this, W / 2 - 152, y, `${l.minute}'`, 6, '#ffd23f').setOrigin(0, 0);
+        const t = txt(this, W / 2 - 126, y, l.text, 6, l.kind === 'goal' ? '#ffffff' : '#c8cce4', { wordWrap: { width: 280 } }).setOrigin(0, 0);
+        body.add([bar, m, t]);
+        y += Math.max(18, t.height + 6);
+        if (y > 276) break;
+      }
+      pageT.setText(pages > 1 ? `PAGINA ${page + 1}/${pages}` : '');
+    };
+    if (pages > 1) {
+      c.add(button(this, W / 2 - 120, 292, 40, 18, '<', () => {
+        page = (page - 1 + pages) % pages;
+        draw();
+      }, { size: 6 }).c);
+      c.add(button(this, W / 2 + 120, 292, 40, 18, '>', () => {
+        page = (page + 1) % pages;
+        draw();
+      }, { size: 6 }).c);
+    }
+    draw();
+    return c;
+  }
+
   create() {
     const W = this.scale.width;
     const H = this.scale.height;
@@ -528,9 +572,30 @@ export class ResultScene extends Phaser.Scene {
         pgb.setSelected(false);
         return;
       }
+      cron?.destroy();
+      cron = undefined;
       sheet = this.pagella(this.data_);
       pgb.setSelected(true);
     }, { size: 6, color: 0x8a3fd0 });
+
+    // telecronaca: i momenti chiave della partita, minuto per minuto
+    let cron: Phaser.GameObjects.Container | undefined;
+    const lines = this.data_.cronaca ?? [];
+    if (lines.length) {
+      const crb = button(this, 46, H - 64, 76, 22, 'CRONACA', () => {
+        sheet?.destroy();
+        sheet = undefined;
+        pgb.setSelected(false);
+        if (cron) {
+          cron.destroy();
+          cron = undefined;
+          crb.setSelected(false);
+          return;
+        }
+        cron = this.cronacaSheet(lines);
+        crb.setSelected(true);
+      }, { size: 6, color: 0x2f6fd0 });
+    }
 
     if (rep) {
       if (rep.retry) button(this, W / 2 - 80, H - 34, 140, 30, 'RIPROVA', () => startMatch(this, launch), { color: 0x3a3d55 });

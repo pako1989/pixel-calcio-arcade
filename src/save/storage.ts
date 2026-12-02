@@ -48,6 +48,10 @@ export interface SaveData {
     /** Partita veloce a 11 contro 11 e relativo modulo. */
     bigFormat?: boolean;
     formation11?: FormationId;
+    /** Telecronaca scritta in partita (attiva di serie). */
+    cronaca?: boolean;
+    /** Stanchezza e infortuni muscolari (attivi di serie). */
+    fatigue?: boolean;
   };
   record: { played: number; won: number; drawn: number; lost: number; goalsFor: number; goalsAgainst: number };
   /** Diventa un mito (storia). */

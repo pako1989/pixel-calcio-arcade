@@ -164,7 +164,9 @@ export type SimEvent =
   | { type: 'freekick'; team: 0 | 1; x: number; y: number; human: boolean }
   | { type: 'trick'; kind: TrickKind; team: 0 | 1; x: number; y: number; name: string; idx?: number }
   | { type: 'showtime'; team: 0 | 1 }
-  | { type: 'foul'; x: number; y: number; team: 0 | 1; by: string; byIdx?: number; victim: string; card: 'none' | 'yellow' | 'red'; injury: boolean };
+  | { type: 'foul'; x: number; y: number; team: 0 | 1; by: string; byIdx?: number; victim: string; card: 'none' | 'yellow' | 'red'; injury: boolean }
+  /** Infortunio senza fallo (stanchezza: stiramento) o dopo un contrasto duro. */
+  | { type: 'injury'; team: 0 | 1; idx: number; name: string; kind: 'stiramento' | 'botta'; x: number; y: number };
 
 /** Giocate di stile: dribbling, tunnel, gol da lontano, gol di sponda, tiro al volo, rovesciata. */
 export type TrickKind = 'dribbling' | 'tunnel' | 'lontano' | 'sponda' | 'volo' | 'rovesciata';

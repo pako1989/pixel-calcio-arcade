@@ -33,7 +33,7 @@ export class SettingsScene extends Phaser.Scene {
     this.add.rectangle(0, 0, W, H, 0x0a0816, 0.82).setOrigin(0).setInteractive();
     const g = this.add.graphics();
     const pw = 380;
-    const ph = 340;
+    const ph = 352;
     const px = W / 2 - pw / 2;
     const py = Math.max(4, H / 2 - ph / 2 - 4);
     panel(g, px, py, pw, ph, 0x1b1d2e, 0x2e3250, 0.97);
@@ -52,21 +52,25 @@ export class SettingsScene extends Phaser.Scene {
 
     const s = load().settings;
     txt(this, px + 24, y, 'TELECRONACA', 6, '#d8dcf0').setOrigin(0, 0.5);
-    const vb: Button[] = [];
-    (['SÌ', 'NO'] as const).forEach((l, i) => {
-      const b = button(this, px + 196 + i * 62, y, 56, 20, l, () => {
-        save((d) => (d.settings.voice = i === 0));
-        this.apply();
-        vb.forEach((x, j) => x.setSelected(j === i));
-        if (i === 0) {
-          commentary.unlock();
-          setTimeout(() => commentary.say('goal', 'Pixel'), 150);
-        } else commentary.stop();
-        note.setVisible(i === 0 && !commentary.available);
-      }, { size: 6 });
-      b.setSelected(i === 0 ? s.voice : !s.voice);
-      vb.push(b);
-    });
+    // due interruttori indipendenti: voce del telefono e cronaca scritta in alto a sinistra
+    const vb = button(this, px + 196, y, 56, 20, 'VOCE', () => {
+      const on = !load().settings.voice;
+      save((d) => (d.settings.voice = on));
+      this.apply();
+      vb.setSelected(on);
+      if (on) {
+        commentary.unlock();
+        setTimeout(() => commentary.say('goal', 'Pixel'), 150);
+      } else commentary.stop();
+      note.setVisible(on && !commentary.available);
+    }, { size: 6 });
+    vb.setSelected(s.voice);
+    const cb = button(this, px + 258, y, 56, 20, 'SCRITTA', () => {
+      const on = load().settings.cronaca === false;
+      save((d) => (d.settings.cronaca = on));
+      cb.setSelected(on);
+    }, { size: 5 });
+    cb.setSelected(s.cronaca !== false);
     const note = txt(this, W / 2, y + 15, 'Voce italiana non trovata su questo dispositivo', 6, '#ff9a5a').setVisible(s.voice && !commentary.available);
     y += 32;
 
@@ -161,8 +165,22 @@ export class SettingsScene extends Phaser.Scene {
       hb.push(b);
     });
     txt(this, W / 2, y + 15, 'A metà partita: cambi, modulo e tattica', 6, '#8a8fb0');
+    y += 30;
 
-    button(this, W / 2, py + ph - 22, 140, 26, 'FATTO', () => this.scene.stop(), { color: 0x2f8be0 });
+    // stanchezza: chi corre tanto rallenta e rischia lo stiramento
+    txt(this, px + 24, y, 'STANCHEZZA', 6, '#d8dcf0').setOrigin(0, 0.5);
+    const tb: Button[] = [];
+    (['SÌ', 'NO'] as const).forEach((l, i) => {
+      const b = button(this, px + 196 + i * 62, y, 56, 20, l, () => {
+        save((d) => (d.settings.fatigue = i === 0));
+        tb.forEach((x, j) => x.setSelected(j === i));
+      }, { size: 6 });
+      b.setSelected(i === 0 ? s.fatigue !== false : s.fatigue === false);
+      tb.push(b);
+    });
+    txt(this, W / 2, y + 15, 'Fiato che cala, stiramenti e cambi dalla pausa', 6, '#8a8fb0');
+
+    button(this, px + pw - 46, py + 20, 72, 22, 'FATTO', () => this.scene.stop(), { color: 0x2f8be0, size: 6 });
   }
 
   private slider(x: number, y: number, label: string, key: VolKey, test: () => void) {

@@ -18,6 +18,8 @@ export class HalftimeUi {
     private scene: Phaser.Scene,
     private sim: MatchSim,
     private onResume: () => void,
+    /** Cambi dalla pausa (stanchezza attiva): titolo e tasto diversi, cambio a partita in corso; `team` per il secondo giocatore. */
+    private opts: { title?: string; resume?: string; anytime?: boolean; team?: 0 | 1 } = {},
   ) {
     this.c = scene.add.container(0, 0).setDepth(900);
     this.build();
@@ -33,7 +35,7 @@ export class HalftimeUi {
     const sim = this.sim;
     const W = sc.scale.width;
     const H = sc.scale.height;
-    const t = (sim.humanTeam ?? 0) as 0 | 1;
+    const t = (this.opts.team ?? sim.humanTeam ?? 0) as 0 | 1;
     const c = this.c;
     c.removeAll(true);
 
@@ -41,14 +43,14 @@ export class HalftimeUi {
     const g = sc.add.graphics();
     c.add(g);
     panel(g, 12, 8, W - 24, H - 16, 0x1b1d2e, 0x2e3250, 0.97);
-    c.add(shadowTxt(sc, W / 2, 26, 'INTERVALLO', 16, '#ffd23f').c);
+    c.add(shadowTxt(sc, W / 2, 26, this.opts.title ?? 'INTERVALLO', 16, '#ffd23f').c);
     const { home, away } = sim.cfg;
     c.add(txt(sc, W / 2, 50, `${home.short}  ${sim.score[0]} - ${sim.score[1]}  ${away.short}`, 10, '#ffffff'));
 
     // --- statistiche del primo tempo ---
     const lx = 28;
     const lw = Math.min(200, Math.round(W * 0.34));
-    c.add(txt(sc, lx + lw / 2, 76, 'PRIMO TEMPO', 6, '#8a8fb0'));
+    c.add(txt(sc, lx + lw / 2, 76, this.opts.anytime ? 'FINORA' : 'PRIMO TEMPO', 6, '#8a8fb0'));
     const tot = sim.stats.possession[0] + sim.stats.possession[1] || 1;
     const rows: [string, number, number][] = [
       ['TIRI', sim.stats.shots[0], sim.stats.shots[1]],
@@ -89,12 +91,12 @@ export class HalftimeUi {
       const fit = Math.round(p.fitness * 100);
       const label = two
         ? `${p.def.number} ${p.def.name.toUpperCase().slice(0, 7)} ${fit}%`
-        : `${p.def.number} ${p.def.name.toUpperCase()}  ${p.def.role}  OVR ${overall(p.def)}  FIATO ${fit}%`;
+        : `${p.def.number} ${p.def.name.toUpperCase()}  ${p.def.role}  OVR ${overall(p.def)}  FIATO ${fit}%${p.injured ? '  INFORTUNATO' : ''}`;
       const b = button(sc, cx, y, cw, bh, label, () => {
         this.sel = this.sel === p.idx ? null : p.idx;
         this.note = '';
         this.build();
-      }, { size: 6, color: fit < 70 ? 0x7a3a2a : 0x353a5c });
+      }, { size: 6, color: p.injured ? 0xa02a2a : fit < 70 ? 0x7a3a2a : 0x353a5c });
       b.setSelected(this.sel === p.idx);
       c.add(b.c);
     });
@@ -109,7 +111,7 @@ export class HalftimeUi {
           this.build();
           return;
         }
-        const ok = sim.substitute(t, this.sel, i);
+        const ok = sim.substitute(t, this.sel, i, this.opts.anytime);
         this.note = ok ? 'Cambio fatto!' : 'Cambi finiti';
         this.sel = null;
         this.build();
@@ -132,7 +134,7 @@ export class HalftimeUi {
       sim.setTactic(t, TACTICS[(TACTICS.indexOf(sim.tactic[t]) + 1) % 3]);
       this.build();
     }, { size: 6, color: 0x2a7a5a });
-    const bgo = button(sc, W / 2 + bwid + 10, fy, bwid, 26, 'SECONDO TEMPO', () => this.onResume(), { size: 7, color: 0x2f8be0 });
+    const bgo = button(sc, W / 2 + bwid + 10, fy, bwid, 26, this.opts.resume ?? 'SECONDO TEMPO', () => this.onResume(), { size: 7, color: 0x2f8be0 });
     c.add([bf.c, bt.c, bgo.c]);
   }
 }

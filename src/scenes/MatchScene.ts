@@ -17,6 +17,7 @@ import { demoLaunch, fixKits } from './demo';
 import { load, progressOf } from '../save/storage';
 import { ballTint, equipped, GROWTH_MODES, grownTeam, isRival, kitVariant } from '../modes/progress';
 import { TallyTracker } from '../modes/tally';
+import { Cronaca, type CronacaLine } from '../modes/cronaca';
 import { voteFor } from '../modes/ratings';
 import { LIVE } from '../modes/spogliatoio';
 
@@ -137,6 +138,8 @@ export class MatchScene extends Phaser.Scene {
   private demoT = 0;
   finished = false;
   private tally = new TallyTracker();
+  /** Telecronaca scritta della partita. */
+  cronaca = new Cronaca();
   private baseZoom = 1;
   /** Chi aveva la palla prima dell'ultimo passo (per "palla persa"). */
   private prevOwner: Player | null = null;
@@ -161,6 +164,7 @@ export class MatchScene extends Phaser.Scene {
     this.demoT = 0;
     this.finished = false;
     this.tally = new TallyTracker();
+    this.cronaca = new Cronaca();
     this.prevOwner = null;
     this.liveN = 0;
     this.lastVote = -1;
@@ -197,7 +201,7 @@ export class MatchScene extends Phaser.Scene {
     data = { ...data, config: { ...data.config, specials: !data.demo && (!!data.forceSpecials || load().settings.specials !== false) } };
     if (data.demo || data.config.humanTeam !== 0) return data;
     const st = load().settings;
-    const cfg = { ...data.config, realRules: st.realRules !== false, fouls: st.fouls, penaltyKicks: st.penaltyKicks !== false };
+    const cfg = { ...data.config, realRules: st.realRules !== false, fouls: st.fouls, penaltyKicks: st.penaltyKicks !== false, fatigue: data.config.fatigue ?? st.fatigue !== false };
     const p = progressOf();
     this.ballSkin = equipped(p, 'pallone');
     this.celebration = equipped(p, 'esultanza');
@@ -944,10 +948,10 @@ export class MatchScene extends Phaser.Scene {
           const r = this.sim.result;
           if (this.launch.penalties && r.score[0] === r.score[1]) {
             // pareggio: si va ai rigori
-            this.scene.launch('penalties', { outcome: { launch: this.origLaunch, result: r, tally: this.tally.t, style: this.sim.stylePoints[0] } });
+            this.scene.launch('penalties', { outcome: { launch: this.origLaunch, result: r, tally: this.tally.t, style: this.sim.stylePoints[0], cronaca: this.cronaca.highlights() } });
           } else {
             music.stop(0.3);
-            this.scene.launch('result', { launch: this.origLaunch, result: r, tally: this.tally.t, style: this.sim.stylePoints[0] });
+            this.scene.launch('result', { launch: this.origLaunch, result: r, tally: this.tally.t, style: this.sim.stylePoints[0], cronaca: this.cronaca.highlights() });
           }
         }
       }
@@ -965,11 +969,28 @@ export class MatchScene extends Phaser.Scene {
     const spot = demo ? undefined : this.launch.spotlight;
     for (const e of sim.events) {
       const assistsBefore = spot !== undefined ? (this.tally.t.players[0][spot]?.assists ?? 0) : 0;
-      if (!demo) this.tally.feed(e, sim.elapsed);
+      if (!demo) {
+        this.tally.feed(e, sim.elapsed);
+        this.feedCronaca(e);
+      }
       this.onEvent(e, demo, human);
       if (spot !== undefined) this.spotlightEvent(e, spot, assistsBefore);
     }
     sim.events.length = 0;
+  }
+
+  /** Riga di telecronaca scritta: va nell'HUD e, se è un momento chiave, nel riepilogo finale. */
+  private feedCronaca(e: SimEvent) {
+    const sim = this.sim;
+    const cfg = this.launch.config;
+    const line: CronacaLine | null = this.cronaca.feed(e, {
+      teams: [cfg.home.short, cfg.away.short],
+      name: (t, i) => (i === undefined || i < 0 ? undefined : sim.teams[t][i]?.def.name),
+      elapsed: sim.elapsed,
+      duration: cfg.durationSec,
+      score: sim.score,
+    });
+    if (line) this.events.emit('cronaca', line);
   }
 
   /** Commenti in diretta sulle giocate del tuo campione e voto nell'HUD. */
@@ -1382,6 +1403,24 @@ export class MatchScene extends Phaser.Scene {
             });
           } else this.msg({ text: 'FALLO!', sub: e.by, color: '#ffffff', ms: 1100 });
           if (e.injury) this.time.delayedCall(1900, () => this.msg({ text: 'INFORTUNIO', sub: `${e.victim} è più lento`, color: '#ff9a5a', ms: 1600 }));
+        }
+        break;
+      }
+      case 'injury': {
+        if (!quiet) {
+          sfx.ooh();
+          commentary.say('injury', e.name);
+        }
+        this.fx.dust.explode(8, e.x, e.y);
+        if (!demo) {
+          const mine = this.sim.isHumanTeam(e.team);
+          const canSub = mine && this.sim.subsLeft[e.team] > 0 && this.sim.cfg.fatigue;
+          this.msg({
+            text: e.kind === 'stiramento' ? 'STIRAMENTO!' : 'INFORTUNIO',
+            sub: canSub ? `${e.name}: cambialo dalla PAUSA (II)` : `${e.name} è più lento`,
+            color: '#ff9a5a',
+            ms: 2200,
+          });
         }
         break;
       }

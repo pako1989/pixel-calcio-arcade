@@ -19,6 +19,8 @@ export const PASS_THROUGH_T = 0.28;
 export const PASS_LOB_T = 0.8;
 /** Passaggi riusciti di fila per caricare il tiro a catena. */
 export const CHAIN_SHOT_AT = 4;
+/** Sotto questo fiato (fitness) chi scatta rischia lo stiramento, se la stanchezza è attiva. */
+export const STRAIN_AT = 0.62;
 
 export interface HumanInput {
   mx: number;
@@ -121,6 +123,8 @@ export class MatchSim {
   bench: [Reserve[], Reserve[]];
   subsLeft: [number, number] = [MAX_SUBS, MAX_SUBS];
   private initialKick: 0 | 1 = 0;
+  /** Prossimo controllo dei cambi per infortunio della CPU. */
+  private injSubT = 1.5;
   events: SimEvent[] = [];
   /** Indice (in teams[humanTeam]) del giocatore controllato. */
   humanIdx = 4;
@@ -440,6 +444,41 @@ export class MatchSim {
     for (const p of this.players) {
       if (p.isGK || p.out > 0) continue;
       p.fitness = Math.max(0.45, p.fitness - k * (0.4 + (p.sprinting ? 0.8 : 0)));
+      // stanco morto e ancora in scatto: può arrivare lo stiramento
+      if (this.cfg.fatigue && !p.injured && p.sprinting && p.fitness < STRAIN_AT && this.rng.chance((STRAIN_AT - p.fitness) * 0.9 * dt)) {
+        p.injured = true;
+        p.sprinting = false;
+        p.stamina = Math.min(p.stamina, 0.2);
+        this.events.push({ type: 'injury', team: p.team, idx: p.idx, name: p.def.name, kind: 'stiramento', x: p.x, y: p.y });
+      }
+    }
+    if (this.cfg.fatigue) {
+      this.injSubT -= dt;
+      if (this.injSubT <= 0) {
+        this.injSubT = 1.5;
+        for (const t of [0, 1] as const) if (!this.isHumanTeam(t)) this.cpuInjurySub(t);
+      }
+    }
+  }
+
+  /** Stanchezza attiva (con l'intervallo o con l'opzione STANCHEZZA). */
+  get tiring(): boolean {
+    return !!this.cfg.halftime || !!this.cfg.fatigue;
+  }
+
+  /** La squadra è guidata da un giocatore umano (anche il secondo, in due sullo stesso telefono). */
+  isHumanTeam(t: 0 | 1): boolean {
+    return this.humanTeam === t;
+  }
+
+  /** La CPU fa uscire subito un infortunato, se ha cambi e una riserva dello stesso ruolo. */
+  private cpuInjurySub(team: 0 | 1) {
+    if (this.subsLeft[team] <= 0) return;
+    for (const p of this.teams[team]) {
+      if (!p.injured || p.isGK || p.out > 0 || this.ball.owner === p) continue;
+      let bi = this.bench[team].findIndex((r) => r.def.role === p.def.role);
+      if (bi < 0) bi = this.bench[team].findIndex((r) => r.def.role !== 'GK');
+      if (bi >= 0 && this.substitute(team, p.idx, bi, true)) return;
     }
   }
 
@@ -479,8 +518,10 @@ export class MatchSim {
   }
 
   /** Cambio durante l'intervallo: la riserva entra al posto del titolare, che va in panchina. */
-  substitute(team: 0 | 1, idx: number, benchIdx: number): boolean {
-    if (this.phase !== 'halftime' || this.subsLeft[team] <= 0) return false;
+  substitute(team: 0 | 1, idx: number, benchIdx: number, anytime = false): boolean {
+    // con la stanchezza attiva si cambia anche a partita in corso (dalla pausa)
+    const open = this.phase === 'halftime' || (anytime && this.cfg.fatigue && this.phase !== 'penalty' && this.phase !== 'end');
+    if (!open || this.subsLeft[team] <= 0) return false;
     const p = this.teams[team][idx];
     const r = this.bench[team][benchIdx];
     if (!p || !r || p.isGK) return false;
@@ -596,7 +637,7 @@ export class MatchSim {
       if (this.magnet[t] > 0) this.magnet[t] -= dt;
       if (this.giant[t] > 0) this.giant[t] -= dt;
     }
-    if (this.cfg.halftime) this.updateFitness(dt);
+    if (this.tiring) this.updateFitness(dt);
     this.updateWind(dt);
     this.updateWaves(dt);
     this.updateGeysers(dt);
@@ -1328,7 +1369,7 @@ export class MatchSim {
     if (this.inMud(p.x, p.y)) s *= 0.62;
     if (p.isGK) s *= 1.05;
     if (p.injured) s *= 0.86;
-    if (this.cfg.halftime) s *= 0.8 + 0.2 * p.fitness;
+    if (this.tiring) s *= 0.8 + 0.2 * p.fitness;
     if (p.spKind === 'tornado' && p.spT > 0) s *= 1.45;
     if (this.cfg.mods?.speedMult) s *= this.cfg.mods.speedMult;
     return s;
@@ -1374,7 +1415,7 @@ export class MatchSim {
       p.sprinting = wantsSprint && len(p.wantX, p.wantY) > 0.3;
       const stMult = this.cfg.mods?.staminaMult ?? 1;
       if (p.sprinting && this.turbo[p.team] <= 0) p.stamina = Math.max(0, p.stamina - dt * 0.32 * stMult * (p.def.skills?.includes('motore') ? 0.6 : 1));
-      else p.stamina = Math.min(1, p.stamina + dt * 0.18 * (this.cfg.halftime ? 0.6 + 0.4 * p.fitness : 1));
+      else p.stamina = Math.min(1, p.stamina + dt * 0.18 * (this.tiring ? 0.6 + 0.4 * p.fitness : 1));
       const ms = this.maxSpeed(p);
       const dvx = p.wantX * ms - p.vx;
       const dvy = p.wantY * ms - p.vy;
