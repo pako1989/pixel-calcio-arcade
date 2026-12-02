@@ -11,6 +11,15 @@ export interface VersionEntry {
 
 export const CHANGELOG: VersionEntry[] = [
   {
+    version: 'v0.9.8',
+    items: [
+      'MONDIALE: 40 nazionali, qualificazioni di zona, gironi, ottavi, finale e finale per il 3° posto',
+      'COPPA DEI CAMPIONI: gironi da 4 e scontri diretti tra i grandi club, a 5 o a 11',
+      'Classifiche, tabellone, corsa alla Scarpa d\'oro, Gazzetta e "ti basta un pareggio"',
+      'Albo d\'oro, nuovi trofei in bacheca e nazionali modificabili in PERSONALIZZA',
+    ],
+  },
+  {
     version: 'v0.9.7',
     items: [
       'PERSONALIZZA: nel file anche l\'aspetto dei calciatori (pelle, capelli, taglio, barba, scarpe)',

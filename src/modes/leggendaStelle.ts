@@ -30,7 +30,9 @@ export interface StarCard {
 }
 
 /** Il protagonista e i rivali più forti, i più rari da trovare. */
-const LEGENDS = ['nico', 'dario', 'rafa', 'nacho', 'erik', 'leo', 'axel'];
+const LEGENDS = ['nico', 'dario', 'rafa', 'nacho', 'erik', 'leo', 'axel', 'hoshi', 'theo', 'lukas'];
+/** Doppioni di personaggi che hanno già una carta (Dario con la maglia della Francia). */
+const SKIP = ['dariofr'];
 /** Personaggi con un nome nella storia ma senza tecniche. */
 const NAMED = ['pippo', 'bea', 'edo', 'valli', 'spina', 'even'];
 
@@ -40,6 +42,7 @@ function build(): StarCard[] {
   const out = new Map<string, StarCard>();
   const add = (t: LgTeam, ep: number) => {
     for (const p of t.players) {
+      if (SKIP.includes(p.id)) continue;
       const prev = out.get(p.id);
       if (prev) {
         // stesso personaggio in più squadre: si tiene la versione più forte, l'episodio del primo incontro
@@ -89,6 +92,10 @@ export const RECRUITS: Record<number, string[]> = {
   11: ['papa'],
   12: ['sira'],
   13: ['axel'],
+  14: ['rocca', 'hoshi', 'takeda'],
+  15: ['theo'],
+  16: ['lukas', 'konrad'],
+  17: ['caio'],
 };
 
 /** Si parte con i Ragazzi del Porto: sette carte per una squadra completa. */

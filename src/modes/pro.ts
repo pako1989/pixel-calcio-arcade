@@ -204,6 +204,9 @@ function nationalTeams(c: CareerState): { mine: TeamDef; opp: TeamDef } {
   return { mine, opp };
 }
 
+/** Stagione 5: Rocco si rompe il ginocchio alla terza giornata e torna l'anno dopo. */
+export const roccoOut = (p: ProState) => p.season === 5 && p.round >= 2;
+
 export function proTeams(c: CareerState, p: ProState): { mine: TeamDef; opp: TeamDef } {
   if (p.phase === 'nazionale') return nationalTeams(c);
   const mine = clubById(p.club, c.hero.name);
@@ -213,11 +216,11 @@ export function proTeams(c: CareerState, p: ProState): { mine: TeamDef; opp: Tea
   mine.players[HERO_IDX] = heroDef(c, PRO_MAX_LEVEL);
   const oppId = opponentOf(p) ?? 'lupi';
   const opp = clubById(oppId, c.hero.name);
-  if (oppId === p.rocco && p.club !== p.rocco) {
+  if (oppId === p.rocco && p.club !== p.rocco && !roccoOut(p)) {
     const r = opp.players[HERO_IDX];
     opp.players[HERO_IDX] = { ...r, name: 'Ferraro', number: 10, look: ROCCO_LOOK, stats: { ...r.stats, shot: r.stats.shot + 0.08, speed: r.stats.speed + 0.04 } };
   }
-  if (p.club === p.rocco) {
+  if (p.club === p.rocco && !roccoOut(p)) {
     const r = mine.players[3];
     mine.players[3] = { ...r, name: 'Ferraro', number: 10, look: ROCCO_LOOK, stats: { ...r.stats, shot: r.stats.shot + 0.08 } };
   }
@@ -534,12 +537,12 @@ export function proBefore(c: CareerState): Line[] {
   if (isBench(c)) {
     lines.push({ who: 'mister', text: pickLine(p, ['Oggi parti dalla panchina. Ti butto dentro nel secondo tempo: fatti trovare pronto.', 'In panchina, {nome}. Le ultime prestazioni non mi hanno convinto. Entri dopo.']) });
   }
-  if (opp === p.rocco && p.club !== p.rocco) {
+  if (opp === p.rocco && p.club !== p.rocco && !roccoOut(p)) {
     lines.push(
       { who: 'rocco', text: pickLine(p, [`Ci risiamo, {nome}. ${club} contro ${oppName}, e stavolta vinco io.`, 'Ancora tu? Pensavo ti fossi ritirato. Ah no, quello sarò io a farlo fare a te.', 'Dal campetto alla Serie A e sei ancora lento come allora.']) },
       { who: 'hero', text: pickLine(p, ['Parla meno e corri di più, Rocco.', 'La gabbia te la ricordi? Finisce uguale.', 'Ti aspetto in campo.']) },
     );
-  } else if (p.club === p.rocco) {
+  } else if (p.club === p.rocco && !roccoOut(p)) {
     once(`compagno${p.season}`, [
       { who: 'rocco', text: 'Non guardarmi così. Siamo compagni di squadra, adesso. Mi tocca passartela, la palla.' },
       { who: 'hero', text: 'Chi l\'avrebbe detto, eh? Il campetto ci ha portati qui tutti e due.' },
@@ -548,10 +551,16 @@ export function proBefore(c: CareerState): Line[] {
   } else if (p.round === PRO_ROUNDS - 1) {
     const pos = position(p);
     lines.push({ who: 'sara', text: pos === 1 ? `Ultima giornata: ${club} in testa alla classifica! {nome} può regalare lo scudetto!` : `Ultima giornata di campionato. ${club} è ${pos}° in classifica: ogni gol conta.` });
-  } else if (p.round > 0) {
-    const ev = EVENTS[(p.season * 3 + p.round * 5) % EVENTS.length];
-    lines.push(...ev(p, oppName));
+  } else if (p.round > 0 && !SAGA[`${p.season}.${p.round}`]) {
+    const k = (p.season * 3 + p.round * 5) % EVENTS.length;
+    let ev = EVENTS[k](p, oppName);
+    // Rocco è infortunato: niente battute sue
+    if (roccoOut(p) && ev.some((l) => l.who === 'rocco')) ev = EVENTS[(k + 1) % EVENTS.length](p, oppName);
+    lines.push(...ev);
   }
+  // storia della stagione: un capitolo nuovo a metà campionato (anche nel giorno del derby)
+  const saga = SAGA[`${p.season}.${p.round}`];
+  if (saga) once(`saga${p.season}.${p.round}`, saga(p, oppName));
   if (!lines.length) lines.push({ who: 'mister', text: `Oggi c'è ${oppName}. Testa e gambe, {nome}.` });
   return lines;
 }
@@ -594,6 +603,88 @@ const EVENTS: ((p: ProState, opp: string) => Line[])[] = [
     { who: 'nonno', text: 'No, l\'ho messa io. Ma prima o poi la mettono loro.' },
   ],
 ];
+
+/**
+ * Le storie delle stagioni: ogni anno, a metà campionato, succede qualcosa
+ * (chiave "stagione.giornata"). Si vedono una volta sola.
+ */
+const SAGA: Record<string, (p: ProState, opp: string) => Line[]> = {
+  // stagione 1: la scommessa con Rocco
+  '1.2': () => [
+    { who: 'title', text: 'LA SCOMMESSA' },
+    { who: 'rocco', text: 'Facciamo una scommessa, {nome}. Chi segna meno a fine stagione offre la pizza a tutti i ragazzi del vecchio campetto.' },
+    { who: 'hero', text: 'Tutti? Saranno cinquanta!' },
+    { who: 'rocco', text: 'Cinquantadue. Ho contato. Paura?' },
+    { who: 'hero', text: 'Prepara il portafoglio, Rocco.' },
+  ],
+  '1.5': (p) => [
+    { who: 'sara', text: `Aggiornamento sulla scommessa più famosa d'Italia: {nome} è a quota ${p.goals} gol. Rocco giura di averne uno in più.` },
+    { who: 'nonno', text: 'Ho già prenotato la pizzeria. Tanto paghi tu o paga lui, a me basta mangiare.' },
+  ],
+  // stagione 2: il nonno e il vecchio pallone
+  '2.2': () => [
+    { who: 'title', text: 'IL PALLONE DEL NONNO' },
+    { who: 'max', text: '{nome}, non spaventarti. Tuo nonno è in ospedale per un controllo. Niente di grave, dicono.' },
+    { who: 'hero', text: 'Lo chiamo subito.' },
+    { who: 'nonno', text: 'Pronto? Sto benissimo, qui il budino è buono. Però mi hanno tolto la TV dalla stanza.' },
+    { who: 'nonno', text: 'Fammi un favore: segna, così le infermiere urlano e capisco come va.' },
+    { who: 'hero', text: 'Ascolta bene allora, nonno. Questo gol si sentirà fino in corsia.' },
+  ],
+  '2.5': () => [
+    { who: 'nonno', text: 'Indovina chi è tornato in tribuna? E indovina cosa ho portato?' },
+    { who: 'hero', text: 'Il vecchio pallone?!' },
+    { who: 'nonno', text: 'Non gioca più, è sgonfio. Ma guarda la partita meglio di me.' },
+  ],
+  // stagione 3: lo stesso procuratore
+  '3.2': () => [
+    { who: 'title', text: 'DUE CLIENTI' },
+    { who: 'max', text: 'Ho una notizia buona e una cattiva. Quella buona: ho un cliente nuovo, fortissimo.' },
+    { who: 'hero', text: 'E quella cattiva?' },
+    { who: 'rocco', text: 'Ciao, socio. Max adesso lavora anche per me.' },
+    { who: 'hero', text: 'MAX!' },
+    { who: 'max', text: 'Il dieci per cento da tutti e due. È il sogno di ogni procuratore.' },
+  ],
+  '3.5': () => [
+    { who: 'max', text: 'Brutte notizie: tu e Rocco volete tutti e due la copertina del videogioco Pixel Calcio. E io sono in mezzo.' },
+    { who: 'rocco', text: 'Facile: la copertina va a chi fa più gol oggi.' },
+    { who: 'hero', text: 'Affare fatto. Mettiti comodo in seconda fila, Rocco.' },
+  ],
+  // stagione 4: la scuola calcio
+  '4.2': () => [
+    { who: 'title', text: 'IL CAMPETTO' },
+    { who: 'nonno', text: 'Il campetto dove hai iniziato... lo vogliono chiudere. Dicono che costa troppo tenerlo aperto.' },
+    { who: 'hero', text: 'Allora lo compro io. E ci faccio una scuola calcio gratis per tutti i ragazzi del quartiere.' },
+    { who: 'max', text: 'Gratis? Mi fai venire i brividi. Ma va bene: preparo le carte.' },
+  ],
+  '4.5': () => [
+    { who: 'sara', text: 'Inaugurata la Scuola Calcio del Campetto! Il primo allenatore? Un certo Rocco Ferraro, il giovedì pomeriggio.' },
+    { who: 'rocco', text: 'Non dirlo in giro. Ai ragazzi insegno a non perdere contro di te.' },
+    { who: 'hero', text: 'Allora gli insegni a perdere con stile.' },
+  ],
+  // stagione 5: l'infortunio di Rocco
+  '5.2': () => [
+    { who: 'title', text: 'IL RIVALE FERITO' },
+    { who: 'sara', text: 'Brutta notizia: Rocco Ferraro si è rotto il ginocchio in allenamento. Stagione finita.' },
+    { who: 'hero', text: 'Vado a trovarlo stasera.' },
+    { who: 'rocco', text: 'Non guardarmi con quella faccia. Torno, eh. Non ti lascio vincere tutto da solo.' },
+    { who: 'hero', text: 'Ti aspetto, Rocco. Senza di te non è divertente.' },
+  ],
+  '5.5': () => [
+    { who: 'rocco', text: 'Ti ho visto in TV. Hai fatto quel dribbling che facevo io alla gabbia. Copione.' },
+    { who: 'hero', text: 'L\'ho fatto per te. Così quando torni hai qualcosa da rubarmi.' },
+  ],
+  // stagione 6: il ritorno
+  '6.2': () => [
+    { who: 'title', text: 'IL RITORNO' },
+    { who: 'sara', text: 'Rocco Ferraro è tornato in campo! Primo pallone toccato: applausi da tutto lo stadio.' },
+    { who: 'rocco', text: 'Sono più lento di prima. Ma più furbo. Stai attento, {nome}.' },
+    { who: 'nonno', text: 'Siete due vecchi ragazzi del campetto. Fate ancora a gara a chi arriva prima al pallone.' },
+  ],
+  '6.5': () => [
+    { who: 'mister', text: '{nome}, i ragazzi più giovani ti guardano. Oggi non devi solo segnare: devi insegnare.' },
+    { who: 'hero', text: 'Allora gli faccio vedere come si fa. Palla a terra, testa alta.' },
+  ],
+};
 
 /** Battute dopo la fine della stagione. */
 export function proSeasonEnd(c: CareerState, r: ProReport): Line[] {

@@ -16,7 +16,11 @@ import type { StarRarity } from '../modes/leggendaStelle';
 type View = 'episodi' | 'campionato' | 'tecniche' | 'allenamento' | 'stelle';
 
 /** Il rivale (o il personaggio chiave) di ogni episodio, per la copertina. */
-const EP_FACE = ['tommaso', 'maestro', 'sandro', 'dario', 'raffo', 'paco', 'bram', 'nacho', 'erik', 'rafa', 'leo', 'papa', 'sira', 'axel'];
+const EP_FACE = ['tommaso', 'maestro', 'sandro', 'dario', 'raffo', 'paco', 'bram', 'nacho', 'erik', 'rafa', 'leo', 'papa', 'sira', 'axel', 'hoshi', 'dariofr', 'lukas', 'rafa', 'maestro'];
+
+/** Gli archi della storia: [primo episodio, ultimo episodio, nome]. */
+const ARCS: [number, number, string][] = [[0, 9, 'L\'ALBA'], [10, 13, 'OLTRE L\'ALBA'], [14, 18, 'VENTO DEL MONDO']];
+const arcOf = (i: number) => Math.max(0, ARCS.findIndex(([a, b]) => i >= a && i <= b));
 
 interface HubData {
   celebrate?: number;
@@ -35,6 +39,7 @@ export class LeggendaScene extends Phaser.Scene {
   private trainG?: Phaser.GameObjects.Graphics;
   private trainInfo?: Phaser.GameObjects.Text;
   private startView: View = 'episodi';
+  private techPage = 0;
   private stelleState: { view: StelleView; page: number; filter: StarRarity | 'tutte' } = { view: 'squadra', page: 0, filter: 'tutte' };
 
   constructor() {
@@ -270,9 +275,27 @@ export class LeggendaScene extends Phaser.Scene {
     const lw = Math.min(250, W * 0.42);
     const g = this.add.graphics();
     panel(g, 10, 80, lw, 270, 0x1b1d2e, 0x2e3250, 0.92);
-    const rowH = Math.min(26, 244 / (EPISODES.length - 1));
+    // linguette degli archi: l'elenco mostra solo gli episodi dell'arco scelto
+    const arc = arcOf(this.sel);
+    const aw = (lw - 8 - (ARCS.length - 1) * 3) / ARCS.length;
+    ARCS.forEach(([a, , name], k) => {
+      const open = a <= this.sv.cleared;
+      const ax = 14 + k * (aw + 3);
+      g.fillStyle(k === arc ? COLORS.accent : 0x2a2e4a, open ? 1 : 0.5).fillRect(ax, 85, aw, 16);
+      txt(this, ax + aw / 2, 93, open ? name : '???', 5, k === arc ? '#1a1222' : open ? '#c8cce8' : '#5a5f80');
+      const z = this.add.zone(ax + aw / 2, 93, aw, 18).setInteractive({ useHandCursor: true });
+      z.on('pointerup', () => {
+        if (!open || k === arc) return;
+        sfx.click();
+        this.sel = Math.min(this.sv.cleared, ARCS[k][1]);
+        this.build();
+      });
+    });
+    const [first, last] = ARCS[arc];
+    const rowH = Math.min(26, 234 / (last - first + 1));
     EPISODES.forEach((e, i) => {
-      const y = 94 + i * rowH;
+      if (i < first || i > last) return;
+      const y = 104 + rowH / 2 + (i - first) * rowH;
       const done = i < this.sv.cleared;
       const open = i <= this.sv.cleared;
       const sel = i === this.sel;
@@ -337,7 +360,7 @@ export class LeggendaScene extends Phaser.Scene {
     sfx.fanfare();
     const c = this.add.container(0, 0).setDepth(100);
     c.add(this.add.rectangle(0, H / 2 - 30, W, 60, 0x0d0a1a, 0.9).setOrigin(0));
-    const text = ep >= EPISODES.length - 1 ? 'OLTRE L\'ALBA!' : ep === 9 ? 'CAMPIONI DEL MONDO!' : `EPISODIO ${ep + 1} SUPERATO!`;
+    const text = ep >= EPISODES.length - 1 ? 'IL VENTO DEL MONDO!' : ep === 17 ? 'ITALIA CAMPIONE!' : ep === 13 ? 'OLTRE L\'ALBA!' : ep === 9 ? 'CAMPIONI DEL MONDO!' : `EPISODIO ${ep + 1} SUPERATO!`;
     const t = shadowTxt(this, W / 2, H / 2, text, 14, '#ffd23f', '#a0381e', 2);
     c.add(t.c);
     const em = this.add.particles(0, 0, 'confetti', {
@@ -364,7 +387,17 @@ export class LeggendaScene extends Phaser.Scene {
     const cols = 2;
     const cw = (W - 36) / cols;
     const ch = 36;
-    MY_TECHS.forEach((id, i) => {
+    // se le tecniche non stanno in una pagina, 12 per pagina e i bottoni sotto
+    const per = MY_TECHS.length <= 14 ? 14 : 12;
+    const pages = Math.ceil(MY_TECHS.length / per);
+    this.techPage = Math.min(this.techPage, pages - 1);
+    if (pages > 1) {
+      const y = 334;
+      txt(this, W / 2, y, `PAGINA ${this.techPage + 1}/${pages}`, 6, '#c8cce8');
+      if (this.techPage > 0) button(this, W / 2 - 80, y, 56, 14, '< PREC', () => { this.techPage--; this.build(); }, { size: 6 });
+      if (this.techPage < pages - 1) button(this, W / 2 + 80, y, 56, 14, 'SEGU >', () => { this.techPage++; this.build(); }, { size: 6 });
+    }
+    MY_TECHS.slice(this.techPage * per, (this.techPage + 1) * per).forEach((id, i) => {
       const t = TECHS[id];
       const x = 18 + (i % cols) * (cw + 4);
       const y = 86 + Math.floor(i / cols) * (ch + 2);

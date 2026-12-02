@@ -253,4 +253,4 @@ export function ballTint(skin: string, t: number): number | null {
 }
 
 /** Le modalità in cui usi una squadra vera: lì crescono i giocatori e contano le rivalità. */
-export const GROWTH_MODES = ['quick', 'torneo', 'missioni', 'sfida'];
+export const GROWTH_MODES = ['quick', 'torneo', 'missioni', 'coppa', 'sfida'];

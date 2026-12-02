@@ -8,6 +8,7 @@ import { addMatchTotals, checkTrophies, newTotals } from '../modes/trophies';
 import { bestOnPitch, teamRatings } from '../modes/ratings';
 import { backToMenu, backToScene, startMatch } from './demo';
 import { applyUserResult, roundLabel, tournamentPrize } from '../modes/tournament';
+import { applyCupResult, COMP_NAME, cupPrize, honourOf, koRoundName, PLACE_LABEL, teamName, userFixture, type CupComp } from '../modes/cups';
 import { checkObjective, missionReward, MISSIONS, objectiveText } from '../modes/missions';
 import { applyCareerResult, PERKS, STORY } from '../modes/career';
 import { applyProResult, proSeasonEnd } from '../modes/pro';
@@ -134,6 +135,8 @@ export class ResultScene extends Phaser.Scene {
       survival: sv.survivalBest?.bestRound ?? 0,
       missions: Object.values(sv.missions?.done ?? {}).filter(Boolean).length,
       worldTour: sv.worldTour ? (sv.worldTour.finished ? WORLD_STAGES.length : sv.worldTour.step) : 0,
+      campioni: sv.cupWins?.coppa ?? 0,
+      mondiale: sv.cupWins?.mondiale ?? 0,
     });
     for (const t of newT) {
       this.coins += t.reward;
@@ -180,6 +183,59 @@ export class ResultScene extends Phaser.Scene {
     return c;
   }
 
+  /** Coppa dei Campioni e Mondiale: registra la partita, premi e albo d'oro a fine competizione. */
+  private cupReport(comp: CupComp, d: MatchOutcome, key: string | undefined): ModeReport | undefined {
+    const st = load().cups?.[comp];
+    const fx = st && userFixture(st);
+    if (!st || !fx || fx.key !== key) return undefined;
+    const [a, b] = d.result.score;
+    const label = fx.label;
+    const step = applyCupResult(st, a, b, d.result.penalties, d.result.scorers);
+    const done = st.phase === 'fine';
+    const prize = done ? cupPrize(st) : undefined;
+    save((s) => {
+      s.cups = { ...(s.cups ?? {}), [comp]: st };
+      if (!prize) return;
+      progressOf().coins += prize.coins;
+      s.cupHonours = [honourOf(st), ...(s.cupHonours ?? [])].slice(0, 40);
+      if (prize.place === 'campione') {
+        s.cupWins = { ...(s.cupWins ?? {}), [comp]: (s.cupWins?.[comp] ?? 0) + 1 };
+        s.album = s.album ?? newAlbum();
+        const packs = comp === 'mondiale' ? 5 : 4;
+        s.album.packs += packs;
+        this.packs += packs;
+      }
+    });
+    const lines: ReportLine[] = [{ text: `${COMP_NAME[comp]} · ${label}`, color: '#8a8fb0' }];
+    let title: string | undefined;
+    const me = teamName(st.teamId);
+    if (step === 'campione') {
+      title = comp === 'mondiale' ? 'CAMPIONI DEL MONDO!' : 'CAMPIONI D\'EUROPA!';
+      lines.push({ text: `${me} alza la coppa!`, color: '#ffd23f' }, { text: `Trofei in bacheca: ${load().cupWins?.[comp] ?? 1}`, color: '#ffffff' });
+    } else if (step === 'giornata') {
+      const nx = userFixture(st);
+      lines.push({ text: nx ? `Prossima: ${teamName(nx.opp)}` : 'Girone in corso', color: '#d8dcf0' });
+    } else if (step === 'qualificato') {
+      title = st.phase === 'gironi' ? 'AL MONDIALE!' : 'GIRONE SUPERATO!';
+      lines.push({ text: st.phase === 'gironi' ? 'Qualificazione conquistata: ora il sorteggio!' : `Avanti: ${koRoundName(st, 0)}`, color: '#5be37d' });
+    } else if (step === 'avanti') {
+      lines.push({ text: `Avanti: ${koRoundName(st, st.ko.results.length)}!`, color: '#5be37d' });
+    } else if (step === 'finalina') {
+      lines.push({ text: 'Fuori in semifinale. Resta la finale per il 3° posto!', color: '#ffb05a' });
+    } else if (step === 'terzo') {
+      title = 'BRONZO!';
+      lines.push({ text: 'Terzo posto conquistato.', color: '#c08a5a' });
+    } else if (step === 'secondo') {
+      lines.push({ text: 'Finale persa: secondo posto.', color: '#d8dcf0' });
+    } else {
+      lines.push({ text: step === 'quarto' ? 'Quarto posto.' : 'Eliminato.', color: '#ff5a5a' });
+      if (st.champion) lines.push({ text: `Il titolo va a: ${teamName(st.champion)}`, color: '#d8dcf0' });
+    }
+    if (st.news[0]) lines.push({ text: st.news[0], color: '#3fd0ff' });
+    if (prize) lines.push({ text: `${PLACE_LABEL[prize.place]} · premio +${prize.coins} monete${prize.bootMine ? ' (Scarpa d\'oro!)' : ''}`, color: '#ffd23f' });
+    return { title, titleColor: '#ffd23f', lines, retry: false, next: { label: 'TABELLONE', go: (s) => backToScene(s, comp) } };
+  }
+
   private makeReport(d: MatchOutcome): ModeReport | undefined {
     const [a, b] = d.result.score;
     const md = (d.launch.modeData ?? {}) as { round?: number; mission?: string; step?: number; season?: number; week?: number; cup?: number; pro?: boolean; phase?: string };
@@ -219,6 +275,7 @@ export class ResultScene extends Phaser.Scene {
       }
       return { title, titleColor: '#ffd23f', lines, retry: false, next: { label: 'TABELLONE', go: (s) => backToScene(s, 'tournament') } };
     }
+    if (d.launch.mode === 'coppa' || d.launch.mode === 'mondiale') return this.cupReport(d.launch.mode, d, (md as { key?: string }).key);
     if (d.launch.mode === 'manager') {
       const m = load().manager && ensureManager(load().manager!);
       if (!m || m.season !== md.season || m.week !== md.week) return undefined;
