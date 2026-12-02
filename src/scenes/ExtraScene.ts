@@ -2,7 +2,7 @@ import Phaser from 'phaser';
 import { button, COLORS, panel, shadowTxt, txt } from '../ui/ui';
 import { load, progressOf, save } from '../save/storage';
 import { backToMenu, fixKits, startMatch } from './demo';
-import { teamById } from '../data/teams';
+import { TEAMS, teamById } from '../data/teams';
 import { sfx } from '../audio/sfx';
 import { STRANA_REWARD, STRANA_STREAK_BONUS, stranaFor, stranaState } from '../modes/strana';
 import type { MatchLaunch } from '../modes/modes';
@@ -69,10 +69,11 @@ export class ExtraScene extends Phaser.Scene {
     const rw = W - rx - 16;
     const items: { label: string; desc: string; color: number; go: () => void; badge?: string }[] = [
       { label: 'DUE GIOCATORI', desc: 'Sfida un amico sullo stesso telefono', color: 0x2f8be0, badge: '1 VS 1', go: () => this.open('setup', { mode: 'duo' }) },
+      { label: 'RIGORI 1 VS 1', desc: 'Chi para sceglie il tuffo di nascosto, poi passa il telefono', color: 0xd07a2f, badge: 'NUOVO', go: () => this.duoPenalties() },
       { label: 'CODICE SQUADRA', desc: 'Condividi la tua squadra con un codice o un QR', color: 0x2f9a8a, go: () => openCodiceSquadra(() => this.rebuild()) },
     ];
     items.forEach((it, i) => {
-      const y = 62 + i * 58;
+      const y = 62 + i * 54;
       button(this, rx + rw / 2, y, rw, 28, it.label, it.go, { color: it.color, size: 7, badge: it.badge });
       txt(this, rx + rw / 2, y + 22, it.desc, 6, '#8a8fb0', { wordWrap: { width: rw }, align: 'center' });
     });
@@ -87,6 +88,14 @@ export class ExtraScene extends Phaser.Scene {
     sfx.unlock();
     this.scene.launch(key, data);
     this.scene.stop();
+  }
+
+  private duoPenalties() {
+    const sv = load();
+    const home = teamById(sv.settings.homeTeam);
+    const others = TEAMS.filter((t) => t.id !== home.id);
+    const away = fixKits(home, others[Math.floor(Math.random() * others.length)]);
+    this.open('penalties', { standalone: { home, away, difficulty: 'normale', duo: true } });
   }
 
   private playStrana() {

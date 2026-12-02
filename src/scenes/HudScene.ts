@@ -93,7 +93,7 @@ export class HudScene extends Phaser.Scene {
       cfg.pitch.slope ? 'PENDENZA' : '',
       cfg.pitch.waves ? 'ONDE' : '',
       cfg.pitch.bumpers?.length ? 'FLIPPER' : '',
-      cfg.pitch.mud?.length ? 'FANGO' : '',
+      cfg.pitch.mud?.length ? (cfg.pitch.id === 'deserto' ? 'DUNE' : 'FANGO') : '',
       cfg.pitch.geysers?.length ? 'GEYSER' : '',
       cfg.weather && cfg.weather !== 'sereno' && cfg.weather !== 'vento' ? cfg.weather.toUpperCase() : '',
       cfg.night && cfg.pitch.id !== 'tetto' ? 'NOTTE' : '',
