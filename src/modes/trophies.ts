@@ -16,7 +16,7 @@ export interface Totals {
   sfide: number;
 }
 
-export type TrophyStat = keyof Totals | 'coppe' | 'figurine' | 'livello5' | 'leggenda' | 'sopravvivenza' | 'missioni' | 'worldtour';
+export type TrophyStat = keyof Totals | 'coppe' | 'figurine' | 'livello5' | 'leggenda' | 'sopravvivenza' | 'missioni' | 'worldtour' | 'campioni' | 'mondiale';
 
 export interface TrophyDef {
   id: string;
@@ -53,6 +53,10 @@ export const TROPHIES: TrophyDef[] = [
   T('sfide', 15, 'Instancabile', 'Completa 15 sfide', 150),
   T('coppe', 1, 'Coppa Pixel', 'Vinci un torneo', 100),
   T('coppe', 5, 'Re delle coppe', 'Vinci 5 tornei', 300),
+  T('campioni', 1, 'Re d\'Europa', 'Vinci la Coppa dei Campioni', 150),
+  T('campioni', 3, 'Dinastia', 'Vinci 3 Coppe dei Campioni', 400),
+  T('mondiale', 1, 'Campioni del mondo', 'Vinci il Mondiale', 250),
+  T('mondiale', 3, 'Leggenda mondiale', 'Vinci 3 Mondiali', 600),
   T('figurine', 31, 'Mezzo album', 'Metà delle figurine', 80),
   T('figurine', 62, 'Album completo', 'Tutte le figurine', 300),
   T('livello5', 1, 'Cresciuto in casa', 'Un giocatore al livello 5', 80),
@@ -100,6 +104,9 @@ export interface TrophyCtx {
   missions?: number;
   /** Tappe superate nello Street World Tour. */
   worldTour?: number;
+  /** Coppe dei Campioni e Mondiali vinti. */
+  campioni?: number;
+  mondiale?: number;
 }
 
 export function trophyValue(d: TrophyDef, c: TrophyCtx): number {
@@ -110,6 +117,8 @@ export function trophyValue(d: TrophyDef, c: TrophyCtx): number {
   if (d.stat === 'sopravvivenza') return c.survival ?? 0;
   if (d.stat === 'missioni') return c.missions ?? 0;
   if (d.stat === 'worldtour') return c.worldTour ?? 0;
+  if (d.stat === 'campioni') return c.campioni ?? 0;
+  if (d.stat === 'mondiale') return c.mondiale ?? 0;
   return c.totals[d.stat];
 }
 

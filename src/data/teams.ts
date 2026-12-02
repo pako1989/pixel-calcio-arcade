@@ -176,8 +176,9 @@ export function expandTeam(team: TeamDef): TeamDef {
     const base = mine?.shift();
     core.push(base ? team.players.indexOf(base) : -1);
     if (base) return { ...base, number: BIG_NUMBERS[i] };
-    let name = rng.pick(NOMI);
-    for (let g = 0; used.has(name) && g < 40; g++) name = rng.pick(NOMI);
+    const names = team.namePool?.length ? team.namePool : NOMI;
+    let name = rng.pick(names);
+    for (let g = 0; used.has(name) && g < 40; g++) name = rng.pick(names);
     used.add(name);
     return {
       name,

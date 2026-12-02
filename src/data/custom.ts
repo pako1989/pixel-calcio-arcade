@@ -14,6 +14,7 @@ import type { Face, HairStyle } from '../modes/leggenda';
 import { BEARDS, HAIR, HAIR_STYLES, SHOE, SKIN, lookHair, lookSkin } from '../gfx/palette';
 import { FAMOUS_EU, FAMOUS_IT, FAMOUS_PROV, TEAMS, type TeamSeed } from './teams';
 import { CLUB_SEEDS } from '../modes/manager';
+import { NATIONS } from './nations';
 import { CAST, EPISODES, heroBase, rivalBase } from '../modes/leggendaStory';
 import type { LgPlayer } from '../modes/leggenda';
 import { rebuildStarCards } from '../modes/leggendaStelle';
@@ -139,7 +140,8 @@ const ORIG_TEAMS = new Map<string, TeamSnap>(
 );
 
 /** Tutti i "semi" di squadra (Manager, Coppa d'Europa): stesso id = stessa squadra. */
-const ALL_SEEDS: TeamSeed[] = [...CLUB_SEEDS.flat(), ...FAMOUS_IT, ...FAMOUS_PROV, ...FAMOUS_EU];
+const ALL_SEEDS: TeamSeed[] = [...CLUB_SEEDS.flat(), ...FAMOUS_IT, ...FAMOUS_PROV, ...FAMOUS_EU, ...NATIONS];
+const NATION_IDS = new Set(NATIONS.map((n) => n.id));
 const ORIG_SEEDS = new Map<TeamSeed, TeamSnap>(ALL_SEEDS.map((s) => [s, { name: s.name, short: s.short, stars: s.stars, colors: { ...s.colors }, pattern: s.pattern }]));
 const SEED_IDS = new Set(ALL_SEEDS.map((s) => s.id));
 /** Club che esistono solo nel Manager / Coppa d'Europa. */
@@ -147,7 +149,7 @@ const MANAGER_ONLY: TeamSeed[] = [];
 {
   const seen = new Set<string>();
   for (const s of ALL_SEEDS) {
-    if (ORIG_TEAMS.has(s.id) || seen.has(s.id)) continue;
+    if (ORIG_TEAMS.has(s.id) || seen.has(s.id) || NATION_IDS.has(s.id)) continue;
     seen.add(s.id);
     MANAGER_ONLY.push(s);
   }
@@ -274,6 +276,7 @@ const ISTRUZIONI = [
   `Sigla: da ${LIMITS.short[0]} a ${LIMITS.short[1]} lettere. Nome squadra max ${LIMITS.teamName} caratteri, nome giocatore max ${LIMITS.playerName}.`,
   'Colori nel formato "#RRGGBB" (es. "#ff0000" = rosso). Disegno maglia: unita, righe, cerchi, meta, fascia.',
   'squadreManager: club che si incontrano solo nel Manager e nella Coppa d\'Europa (i loro giocatori cambiano ogni stagione).',
+  'nazionali: le squadre del Mondiale. Si cambiano nome, sigla, stelle, colori e disegno della maglia.',
   `leggenda: squadre e personaggi della Leggenda del Pallone. Statistiche da ${LIMITS.lgStat[0]} a ${LIMITS.lgStat[1]} (anche con la virgola, es. 8.5), energia da ${LIMITS.lgEnergy[0]} a ${LIMITS.lgEnergy[1]}. "nomeDialoghi" è il nome nei fumetti della storia.`,
   'In Leggenda una statistica cambiata vale in tutti gli episodi; quelle lasciate uguali continuano a crescere come prima.',
   `"aspetto" di ogni giocatore: pelle, capelli e scarpe con un colore "#RRGGBB" (o un nome: pelle ${Object.keys(SKIN_NAMES).join(', ')}; capelli ${Object.keys(HAIR_NAMES).join(', ')}). Taglio: ${HAIR_STYLES.join(', ')}. Barba: ${BEARDS.join(', ')}.`,
@@ -345,6 +348,7 @@ export function exportTemplate(): object {
     _istruzioni: ISTRUZIONI,
     squadre: TEAMS.map((t) => ({ ...teamHead(t), giocatori: t.players.map(playerOut) })),
     squadreManager: MANAGER_ONLY.map((s) => teamHead(s)),
+    nazionali: NATIONS.map((s) => teamHead(s)),
     leggenda: {
       squadre: [...LG.teams.entries()].map(([id, t]) => {
         const ov = cur?.lgTeams[id];
@@ -657,7 +661,7 @@ export function parseCustomFile(text: string): ParseResult {
       return fail(jsonError(src, e));
     }
   }
-  if (!isObj(data)) return fail('Il file deve iniziare con { e contenere "squadre", "squadreManager" o "leggenda".');
+  if (!isObj(data)) return fail('Il file deve iniziare con { e contenere "squadre", "squadreManager", "nazionali" o "leggenda".');
   if (data.formato !== undefined && data.formato !== FORMAT_ID) {
     return fail(`Questo non è un file di personalizzazione di Pixel Calcio ("formato" deve essere "${FORMAT_ID}").`);
   }
@@ -665,14 +669,14 @@ export function parseCustomFile(text: string): ParseResult {
     if (typeof data.versione !== 'number') return fail('"versione" deve essere un numero.');
     if (data.versione > FORMAT_VERSION) return fail(`Il file è della versione ${data.versione}, questo gioco legge fino alla ${FORMAT_VERSION}: aggiorna il gioco.`);
   }
-  if (data.squadre === undefined && data.squadreManager === undefined && data.leggenda === undefined) {
-    return fail('Nel file non c\'è niente da cambiare: servono "squadre", "squadreManager" o "leggenda".');
+  if (data.squadre === undefined && data.squadreManager === undefined && data.nazionali === undefined && data.leggenda === undefined) {
+    return fail('Nel file non c\'è niente da cambiare: servono "squadre", "squadreManager", "nazionali" o "leggenda".');
   }
-  c.unknown('File', data, ['formato', 'versione', 'squadre', 'squadreManager', 'leggenda']);
+  c.unknown('File', data, ['formato', 'versione', 'squadre', 'squadreManager', 'nazionali', 'leggenda']);
 
   const diff = emptyDiff();
   const seenTeam = new Set<string>();
-  const teamList = (key: 'squadre' | 'squadreManager', withPlayers: boolean) => {
+  const teamList = (key: 'squadre' | 'squadreManager' | 'nazionali', withPlayers: boolean) => {
     const list = data[key];
     if (list === undefined) return;
     if (!Array.isArray(list)) {
@@ -680,7 +684,7 @@ export function parseCustomFile(text: string): ParseResult {
       return;
     }
     list.forEach((o, i) => {
-      const where = `${key === 'squadre' ? 'Squadra' : 'Squadra manager'} ${i + 1}`;
+      const where = `${key === 'squadre' ? 'Squadra' : key === 'nazionali' ? 'Nazionale' : 'Squadra manager'} ${i + 1}`;
       if (!isObj(o)) return void c.errors.push(`${where}: deve essere un gruppo { "id": ..., ... }.`);
       if (typeof o.id !== 'string') return void c.errors.push(`${where}: manca "id" (es. "rondini").`);
       const id = o.id.trim();
@@ -697,6 +701,7 @@ export function parseCustomFile(text: string): ParseResult {
   };
   teamList('squadre', true);
   teamList('squadreManager', false);
+  teamList('nazionali', false);
 
   if (data.leggenda !== undefined) {
     const lg = data.leggenda;

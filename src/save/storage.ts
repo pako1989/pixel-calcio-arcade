@@ -11,6 +11,7 @@ import type { SurvivalRecord, SurvivalState } from '../modes/survival';
 import type { DuelloRecord } from '../modes/duello';
 import type { WorldTourState } from '../modes/worldTour';
 import type { FormationId } from '../sim/types';
+import type { CupComp, CupHonour, CupState } from '../modes/cups';
 
 const KEY = 'pixel-calcio-arcade:v1';
 
@@ -74,6 +75,14 @@ export interface SaveData {
   duello?: DuelloRecord;
   /** Street World Tour: campagna internazionale. */
   worldTour?: WorldTourState;
+  /** Coppa dei Campioni e Mondiale in corso. */
+  cups?: Partial<Record<CupComp, CupState>>;
+  /** Ultime scelte fatte prima di iniziare (squadra, formato). */
+  cupPrefs?: Partial<Record<CupComp, { team: string; size: number; big: boolean; qualifiers: boolean }>>;
+  /** Trofei vinti in Coppa dei Campioni e Mondiale. */
+  cupWins?: Partial<Record<CupComp, number>>;
+  /** Albo d'oro: le edizioni concluse, la più recente per prima. */
+  cupHonours?: CupHonour[];
 }
 
 const DEFAULTS: SaveData = {

@@ -364,6 +364,8 @@ export class ClubScene extends Phaser.Scene {
       stickers: sv.album ? ownedStickers(sv.album) : 0,
       maxLevelPlayers: Object.values(p.xp).flat().filter((x) => levelOf(x) >= MAX_LEVEL).length,
       legend: sv.leggenda?.cleared ?? 0,
+      campioni: sv.cupWins?.coppa ?? 0,
+      mondiale: sv.cupWins?.mondiale ?? 0,
     };
     const g = this.add.graphics();
     const pw = Math.min(W - 20, 640);
