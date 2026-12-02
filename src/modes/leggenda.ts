@@ -97,6 +97,9 @@ export const TECHS: Record<string, Technique> = {
   muraglia: { id: 'muraglia', name: 'MURAGLIA UMANA', kind: 'blocco', power: 22, cost: 12, color: 0xc4552e, desc: 'Gigi si lancia davanti al pallone.', unlock: { ep: 3, pts: 60 } },
   nova: { id: 'nova', name: 'TIRO NOVA', kind: 'tiro', power: 56, cost: 44, range: 70, color: 0xfff0a0, desc: 'Una stella che esplode: il colpo dell\'ultimo anno.', unlock: { ep: 11, pts: 260 } },
   bastione: { id: 'bastione', name: 'BASTIONE DI FERRO', kind: 'parata', power: 36, cost: 24, color: 0x9aa8c8, desc: 'Tommaso diventa una porta blindata.', unlock: { ep: 10, pts: 220 } },
+  leone: { id: 'leone', name: 'ARTIGLIO DEL LEONE', kind: 'blocco', power: 28, cost: 14, color: 0xd8a040, desc: 'Il capitano Rocca ruggisce e chiude la strada.', unlock: { ep: 15, pts: 240 } },
+  crepuscolo: { id: 'crepuscolo', name: 'TIRO CREPUSCOLO', kind: 'tiro', power: 54, cost: 28, range: 50, partner: 'axel', color: 0xc05aff, desc: 'Combo: la luce di Nico e il vuoto di Axel.', unlock: { ep: 15, pts: 300 } },
+  eterno: { id: 'eterno', name: 'TIRO DEL VENTO ETERNO', kind: 'tiro', power: 62, cost: 48, range: 80, color: 0xe8fff4, desc: 'Tutti i venti del mondo in un solo tiro.', unlock: { ep: 17 } },
   tuono: { id: 'tuono', name: 'TIRO TUONO', kind: 'tiro', power: 30, cost: 26, range: 45, color: 0xffe03a, desc: 'Un fulmine dal destro di Sandro.', unlock: { ep: 5 } },
   // --- degli avversari ---
   gattonero: { id: 'gattonero', name: 'PARATA DEL GATTO NERO', kind: 'parata', power: 24, cost: 18, color: 0x8a6aff, desc: '' },
@@ -109,21 +112,32 @@ export const TECHS: Record<string, Technique> = {
   ghiaccio: { id: 'ghiaccio', name: 'MURO DI GHIACCIO', kind: 'parata', power: 28, cost: 20, color: 0x8fd8ff, desc: '' },
   colibri: { id: 'colibri', name: 'DANZA DEL COLIBRÌ', kind: 'dribbling', power: 30, cost: 12, color: 0x5be37d, desc: '' },
   solare: { id: 'solare', name: 'TIRO SOLARE', kind: 'tiro', power: 38, cost: 28, range: 45, color: 0xffb21e, desc: '' },
-  zero: { id: 'zero', name: 'TIRO ZERO ASSOLUTO', kind: 'tiro', power: 44, cost: 28, range: 50, color: 0xbfe4ff, desc: '' },
+  zero: { id: 'zero', name: 'TIRO ZERO ASSOLUTO', kind: 'tiro', power: 44, cost: 28, range: 50, color: 0xbfe4ff, desc: 'Leo congela il pallone e poi lo fa esplodere.', unlock: { ep: 14 } },
   specchio: { id: 'specchio', name: 'PARATA A SPECCHIO', kind: 'parata', power: 34, cost: 20, color: 0xc8d0e0, desc: '' },
   ancora: { id: 'ancora', name: 'TIRO DELL\'ANCORA', kind: 'tiro', power: 40, cost: 26, range: 45, color: 0x3a5a9a, desc: '' },
   canto: { id: 'canto', name: 'CANTO DELLA SIRENA', kind: 'dribbling', power: 34, cost: 14, color: 0x3fd0ff, desc: '' },
-  vuoto: { id: 'vuoto', name: 'TIRO DEL VUOTO', kind: 'tiro', power: 50, cost: 30, range: 60, color: 0xff5a5a, desc: '' },
+  vuoto: { id: 'vuoto', name: 'TIRO DEL VUOTO', kind: 'tiro', power: 50, cost: 30, range: 60, color: 0xff5a5a, desc: 'Axel fa sparire il pallone fino alla rete.', unlock: { ep: 15 } },
+  samurai: { id: 'samurai', name: 'PARATA DEL SAMURAI', kind: 'parata', power: 34, cost: 20, color: 0xe8443a, desc: '' },
+  stellacadente: { id: 'stellacadente', name: 'TIRO STELLA CADENTE', kind: 'tiro', power: 44, cost: 26, range: 50, color: 0xfff0a0, desc: '' },
+  ventaglio: { id: 'ventaglio', name: 'DRIBBLING VENTAGLIO', kind: 'dribbling', power: 30, cost: 12, color: 0xff8ab0, desc: '' },
+  lunanuova: { id: 'lunanuova', name: 'LUNA NUOVA', kind: 'dribbling', power: 34, cost: 12, color: 0xb0b8ff, desc: '' },
+  valzer: { id: 'valzer', name: 'VALZER DI LUCE', kind: 'dribbling', power: 32, cost: 12, color: 0xfff0c0, desc: '' },
+  lumiere: { id: 'lumiere', name: 'TIRO LUMIÈRE', kind: 'tiro', power: 46, cost: 28, range: 50, color: 0xffe9a0, desc: '' },
+  fortezza: { id: 'fortezza', name: 'LA FORTEZZA', kind: 'parata', power: 38, cost: 22, color: 0x5be37d, desc: '' },
+  martello: { id: 'martello', name: 'TIRO MARTELLO', kind: 'tiro', power: 50, cost: 30, range: 55, color: 0xc0c8d8, desc: '' },
+  giungla: { id: 'giungla', name: 'RUGGITO DELLA GIUNGLA', kind: 'parata', power: 38, cost: 22, color: 0x2fae5a, desc: '' },
+  carnevale: { id: 'carnevale', name: 'SAMBA DEL CARNEVALE', kind: 'dribbling', power: 36, cost: 14, color: 0xff5aa0, desc: '' },
   tucano: { id: 'tucano', name: 'ALA DEL TUCANO', kind: 'parata', power: 30, cost: 20, color: 0xffd23f, desc: '' },
 };
 
 /** Le tecniche della tua squadra, nell'ordine in cui compaiono nel libro delle tecniche. */
-export const MY_TECHS = ['gabbiano', 'acciaio', 'vortice', 'muraglia', 'mezzaluna', 'passoluna', 'cometa', 'tuono', 'rondine', 'eclissi', 'tempesta', 'aurora', 'bastione', 'nova'];
+export const MY_TECHS = ['gabbiano', 'acciaio', 'vortice', 'muraglia', 'mezzaluna', 'passoluna', 'cometa', 'tuono', 'rondine', 'eclissi', 'tempesta', 'aurora', 'bastione', 'nova', 'zero', 'leone', 'vuoto', 'crepuscolo', 'eterno'];
 
 /** Chi usa la tecnica (nella tua squadra). */
 export const TECH_OWNER: Record<string, string> = {
   gabbiano: 'nico', vortice: 'nico', cometa: 'nico', mezzaluna: 'nico', eclissi: 'nico', tempesta: 'nico', aurora: 'nico',
   passoluna: 'dario', acciaio: 'tommaso', rondine: 'tommaso', bastione: 'tommaso', nova: 'nico', muraglia: 'gigi', tuono: 'sandro',
+  zero: 'leo', leone: 'rocca', vuoto: 'axel', crepuscolo: 'nico', eterno: 'nico',
 };
 
 // ---------- salvataggio & campionato ----------
@@ -885,6 +899,12 @@ export const BONUS_GOALS: BonusGoal[] = [
   { kind: 'gol', n: 3 },
   { kind: 'tecniche', n: 2 },
   { kind: 'scarto', n: 2 },
+  // terzo arco
+  { kind: 'duelli', n: 10 },
+  { kind: 'gol', n: 3 },
+  { kind: 'imbattuto' },
+  { kind: 'tecniche', n: 2 },
+  { kind: 'gol', n: 4 },
 ];
 
 export function bonusOf(ep: number): BonusGoal {

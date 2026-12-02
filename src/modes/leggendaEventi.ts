@@ -27,6 +27,10 @@ export interface EventChoice {
 export interface PreEvent {
   id: string;
   title: string;
+  /** Primo episodio (indice) in cui può capitare: i personaggi nuovi arrivano più avanti. */
+  from?: number;
+  /** Episodi in cui non può capitare (per esempio quando Dario gioca con la Francia). */
+  not?: number[];
   intro: LgLine[];
   choices: EventChoice[];
 }
@@ -55,6 +59,7 @@ export const PRE_EVENTS: PreEvent[] = [
   {
     id: 'sciarpa',
     title: 'LA SCIARPA PORTAFORTUNA',
+    not: [15, 16, 17],
     intro: [L('papa', 'Nico, ti ho portato la sciarpa del Maestro. Dicono che porti fortuna... ma solo se la indossa chi la merita.')],
     choices: [
       { label: 'LA INDOSSO', sub: 'NICO +20%  DUELLI -1', fx: { nico: 1.2, assist: -1 }, after: [L('nico', 'Sento il vento di tutto il mare!')] },
@@ -106,6 +111,47 @@ export const PRE_EVENTS: PreEvent[] = [
       { label: 'GIOCHIAMO COSÌ', sub: 'ENERGIA +4%  DUELLI -1', fx: { team: 1.04, assist: -1 }, after: [L('tommaso', 'Mani d\'acciaio, ma anche guanti di scorta!')] },
     ],
   },
+  // ---------- terzo arco ----------
+  {
+    id: 'capitano',
+    title: 'IL DISCORSO DEL CAPITANO',
+    from: 14,
+    intro: [L('rocca', 'Prima di scendere in campo qualcuno deve parlare alla squadra. Lo faccio io, o vuoi provarci tu, Vento?')],
+    choices: [
+      { label: 'PARLA ROCCA', sub: 'ENERGIA +8%', fx: { team: 1.08 }, after: [L('rocca', 'Tre Mondiali mi hanno insegnato una cosa: si corre per chi ti sta accanto. Andiamo!')] },
+      { label: 'PARLO IO', sub: 'NICO +12%  DUELLI +2', fx: { nico: 1.12, assist: 2 }, after: [L('nico', 'Non giochiamo per vincere una coppa. Giochiamo perché è la cosa più bella del mondo!')] },
+    ],
+  },
+  {
+    id: 'quaderno',
+    title: 'IL QUADERNO DI KANE',
+    from: 15,
+    intro: [L('axel', 'Ho preso il quaderno di mio padre. Ci sono i numeri di ogni avversario. Lo leggiamo... o lo strappiamo?')],
+    choices: [
+      { label: 'LO LEGGIAMO', sub: 'DUELLI +5  ENERGIA -6%', fx: { assist: 5, team: 0.94 }, after: [L('leo', 'Il loro destro non passa mai a sinistra. Interessante...')] },
+      { label: 'LO STRAPPIAMO', sub: 'ENERGIA +10%', fx: { team: 1.1 }, after: [L('axel', 'Strappato. Mi sento... leggero. È questo, divertirsi?')] },
+    ],
+  },
+  {
+    id: 'stampa',
+    title: 'CONFERENZA STAMPA',
+    from: 14,
+    intro: [L('ct', 'Vento, ci sono cinquanta giornalisti di là. Vogliono una frase per i titoli di domani.')],
+    choices: [
+      { label: 'PROMETTO IL GOL', sub: 'NICO +15%  DUELLI -2', fx: { nico: 1.15, assist: -2 }, after: [L('nico', 'Scrivete pure: oggi segno io!'), L('ct', 'Adesso però devi farlo davvero...')] },
+      { label: 'PARLO DELLA SQUADRA', sub: 'DUELLI +3', fx: { assist: 3 }, after: [L('leo', 'Bella risposta. Anche i numeri sono d\'accordo.')] },
+    ],
+  },
+  {
+    id: 'hoshi',
+    title: 'UN VIDEO DAL GIAPPONE',
+    from: 15,
+    intro: [L('hoshi', 'Nico! Ti mando il video del mio allenamento segreto: cento tiri sotto la cascata. Vuoi provarlo prima della partita?')],
+    choices: [
+      { label: 'PROVIAMOLO', sub: 'DUELLI +4  ENERGIA -5%', fx: { assist: 4, team: 0.95 }, after: [L('sandro', 'La cascata era la doccia dello spogliatoio... ma funziona!')] },
+      { label: 'GRAZIE, KENTA', sub: 'NICO +10%', fx: { nico: 1.1 }, after: [L('nico', 'Lo terrò per dopo il Mondiale. Oggi mi serve tutta l\'energia!')] },
+    ],
+  },
 ];
 
 /** Dal terzo episodio in poi succede qualcosa quasi sempre; prima, solo ogni tanto. */
@@ -116,6 +162,6 @@ export function eventChance(ep: number): number {
 /** Sceglie un imprevisto (o nessuno), senza ripetere l'ultimo. `rnd` restituisce un numero tra 0 e 1. */
 export function pickEvent(ep: number, rnd: () => number, last?: string): PreEvent | null {
   if (rnd() >= eventChance(ep)) return null;
-  const pool = PRE_EVENTS.filter((e) => e.id !== last);
+  const pool = PRE_EVENTS.filter((e) => e.id !== last && ep >= (e.from ?? 0) && !e.not?.includes(ep));
   return pool[Math.min(pool.length - 1, Math.floor(rnd() * pool.length))];
 }

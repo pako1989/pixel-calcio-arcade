@@ -48,6 +48,17 @@ export const CAST: Record<string, Character> = {
   oscar: { name: 'Oscar Specchio', face: F(2, 0x151515, 'rasati', 0x5a3a20, { brows: 'calmo' }), shirt: 0x1c1c26 },
   sira: { name: 'Sira Mar', face: F(1, 0x1a3a5a, 'raccolti', 0x3fd0ff, { band: 0x3fd0ff }), shirt: 0x1f9ac8 },
   axel: { name: 'Axel Kane', face: F(0, 0x1c1c26, 'punte', 0xff5a5a), shirt: 0x14141c },
+  // terzo arco: il Mondiale dei grandi
+  rocca: { name: 'Bastiano Rocca', face: F(1, 0x3a3a44, 'rasati', 0x5a3a20, { beard: true }), shirt: AZZ },
+  ct: { name: 'Ct Marta Galli', face: F(0, 0x8e3b1a, 'raccolti', 0x3fae5a, { brows: 'calmo' }), shirt: 0x1f3a6a },
+  hoshi: { name: 'Kenta Hoshi', face: F(0, 0x151515, 'punte', 0x5a3a20, { band: 0xe8443a }), shirt: 0x1f3a8a },
+  takeda: { name: 'Ren Takeda', face: F(0, 0x151515, 'raccolti', 0x3a3a48, { brows: 'calmo' }), shirt: 0x1f3a8a },
+  theo: { name: 'Théo Lumière', face: F(0, 0xe2c25c, 'lunghi', 0x3a8ae0), shirt: 0x1f3a9a },
+  dariofr: { name: 'Dario Luna', face: F(0, 0xd8dce8, 'lunghi', 0x8a6aff, { brows: 'calmo' }), shirt: 0x1f3a9a },
+  lukas: { name: 'Lukas Eisen', face: F(0, 0xf0eedc, 'corti', 0x8fd8ff), shirt: 0xf2f2f2 },
+  konrad: { name: 'Konrad Fels', face: F(0, 0xd2a24c, 'rasati', 0x3a8ae0, { brows: 'calmo' }), shirt: 0x5be37d },
+  caio: { name: 'Caio', face: F(1, 0x2a1c14, 'corti', 0x5a3a20, { brows: 'calmo' }), shirt: 0x3fae5a },
+  mamma: { name: 'Mamma di Dario', face: F(0, 0xd8dce8, 'raccolti', 0x8a6aff, { brows: 'calmo', scarf: 0x1f3a9a }), shirt: 0x7a7f9a },
   telecronista: { name: 'Telecronista', face: F(1, 0x5c3a20, 'corti', 0x5a3a20, { glasses: true, brows: 'calmo' }), shirt: 0x7a1a2a },
 };
 
@@ -89,9 +100,9 @@ export function heroTeam(ep: number): LgTeam {
 
 /** La squadra di Nico com'è nel gioco originale (senza personalizzazioni). */
 export function heroBase(ep: number): LgTeam {
-  const g = Math.min(ep, 13) * 0.2;
+  const g = Math.min(ep, 18) * 0.2;
   const r = (v: number) => Math.round((v + g) * 10) / 10;
-  const nico = P('nico', 'Nico', 10, 'FWD', [r(7), r(6.5), r(7), 4, 4, 2], 110 + ep * 6, ['gabbiano', 'vortice', 'cometa', 'mezzaluna', 'eclissi', 'tempesta', 'aurora', ...(ep >= 10 ? ['nova'] : [])]);
+  const nico = P('nico', 'Nico', 10, 'FWD', [r(7), r(6.5), r(7), 4, 4, 2], 110 + ep * 6, ['gabbiano', 'vortice', 'cometa', 'mezzaluna', 'eclissi', 'tempesta', 'aurora', ...(ep >= 10 ? ['nova'] : []), ...(ep >= 14 ? ['crepuscolo', 'eterno'] : [])]);
   if (ep === 0) {
     return T('porto', 'Ragazzi del Porto', 'POR', 0xf2f2f2, 0x3fd0ff, 0x1f3a6a, 0x5be37d, 'hoops', [
       extra('gaspare', 'Gaspare', 1, 'GK', 5, 3),
@@ -116,6 +127,18 @@ export function heroBase(ep: number): LgTeam {
       extra('ugo', 'Ugo', 9, 'FWD', 6, 2),
       nico,
     ]);
+  }
+  if (ep >= 14) {
+    // terzo arco: la Nazionale dei grandi. Dario gioca con la Francia (episodi 16-18) e al suo posto c'è Axel.
+    const rocca = P('rocca', 'Rocca', 4, 'DEF', [4.5, 6, 4.5, r(7.6), r(7.6), 2], 140, ['leone']);
+    const leo = P('leo', 'Leo', 8, 'MID', [r(8), r(8), r(7.5), 5, 4, 2], 135, ['zero']);
+    const axel = P('axel', 'Axel', 7, ep === 18 ? 'FWD' : 'MID', [r(7.4), r(7.2), r(8.4), 4.5, 4, 1], 140, ['vuoto']);
+    const sandro = P('sandro', 'Sandro', 9, 'FWD', [r(6.5), 5.5, r(8.5), 5, 4, 2], 130, ['tuono']);
+    const withDario = ep === 14 || ep === 18;
+    const team = withDario ? [tommaso, gigi, rocca, dario, leo, ep === 18 ? axel : sandro, nico] : [tommaso, gigi, rocca, axel, leo, sandro, nico];
+    return ep === 18
+      ? T('portostelle', 'Portobello All Stars', 'PAS', PORTO, 0x3fd0ff, 0xffffff, 0x3a3a48, 'sash', team)
+      : T('italiaA', 'Italia', 'ITA', AZZ, 0xffd23f, 0xffffff, 0x3a3a48, 'sash', team);
   }
   if (ep >= 10) {
     // tre anni dopo: la squadra è cresciuta (e dal ritorno di Leo ha anche lui)
@@ -219,6 +242,45 @@ function rivals(ep: number): LgTeam {
         extra('zp2', 'Titanio', 2, 'DEF', 8.5, 4), extra('zp3', 'Cromo', 3, 'DEF', 8.5, 7),
         extra('zp6', 'Iridio', 6, 'MID', 8.5, 2), extra('zp8', 'Osmio', 8, 'MID', 8.5, 9),
         extra('zp9', 'Rodio', 9, 'FWD', 8.5, 13), P('axel', 'Axel Kane', 10, 'FWD', [8.7, 8.5, 10, 4, 4, 1], 165, ['vuoto']),
+      ]);
+    case 14:
+      return T('giappone', 'Giappone', 'GIA', 0x1f3a8a, 0xffffff, 0xffffff, 0xe8443a, 'plain', [
+        P('takeda', 'Ren Takeda', 1, 'GK', [3, 5, 3, 5, 7, 9.2], 150, ['samurai']),
+        extra('gi2', 'Mori', 2, 'DEF', 9.4, 3), extra('gi3', 'Ueda', 3, 'DEF', 9.4, 8),
+        extra('gi6', 'Sato', 6, 'MID', 9.4, 11), extra('gi8', 'Kato', 8, 'MID', 9.4, 4),
+        extra('gi9', 'Ono', 9, 'FWD', 9.4, 6), P('hoshi', 'Kenta Hoshi', 10, 'FWD', [9.2, 8.6, 9.2, 4, 4, 1], 150, ['stellacadente', 'ventaglio']),
+      ]);
+    case 15:
+      return T('francia', 'Francia', 'FRA', 0x1f3a9a, 0xffffff, 0xffffff, 0xff8a2a, 'plain', [
+        extra('fr1', 'Moreau', 1, 'GK', 10.1, 2),
+        extra('fr2', 'Girard', 2, 'DEF', 10.1, 9), extra('fr3', 'Laurent', 3, 'DEF', 10.1, 5),
+        P('dariofr', 'Dario Luna', 11, 'MID', [9, 9.4, 7.6, 5, 4, 2], 150, ['passoluna', 'lunanuova'], CAST.dario.face),
+        extra('fr8', 'Roux', 8, 'MID', 10.1, 12),
+        extra('fr9', 'Blanc', 9, 'FWD', 10.1, 7), P('theo', 'Théo Lumière', 10, 'FWD', [9.4, 8.6, 9.4, 4, 4, 1], 155, ['valzer', 'lumiere']),
+      ]);
+    case 16:
+      return T('germania', 'Germania', 'GER', 0xf2f2f2, 0x1c1c26, 0x1c1c26, 0x5be37d, 'plain', [
+        P('konrad', 'Konrad Fels', 1, 'GK', [3, 5, 3, 5, 7.5, 9.6], 175, ['fortezza']),
+        extra('ge2', 'Wagner', 2, 'DEF', 9.5, 4), extra('ge3', 'Hoffmann', 3, 'DEF', 9.5, 10),
+        extra('ge6', 'Krause', 6, 'MID', 9.5, 1), extra('ge8', 'Brandt', 8, 'MID', 9.5, 7),
+        extra('ge9', 'Vogel', 9, 'FWD', 9.5, 3), P('lukas', 'Lukas Eisen', 10, 'FWD', [9, 8.6, 9.6, 5, 4, 1], 160, ['martello']),
+      ]);
+    case 17:
+      return T('brasileA', 'Brasile', 'BRA', 0xffd23f, 0x3fae5a, 0x2f6fd0, 0x3a3a48, 'plain', [
+        P('caio', 'Caio', 1, 'GK', [3, 5, 3, 4, 7.5, 9.8], 175, ['tucano', 'giungla']),
+        extra('bb2', 'Souza', 2, 'DEF', 10.7, 7), extra('bb3', 'Alves', 3, 'DEF', 10.7, 4),
+        extra('bb5', 'Duda', 5, 'MID', 10.7, 3), extra('bb8', 'Teo', 8, 'MID', 10.7, 12),
+        extra('bb9', 'Biel', 9, 'FWD', 10.7, 6), P('rafa', 'Rafa Lima', 10, 'FWD', [10.4, 9, 9.8, 4, 4, 1], 180, ['colibri', 'solare', 'carnevale']),
+      ]);
+    case 18:
+      return T('rivalimondo', 'Rivali del Mondo', 'RDM', 0x14141c, 0xffd23f, 0x14141c, 0xff8a2a, 'sash', [
+        P('bram', 'Bram Diga', 1, 'GK', [3, 5, 3, 5, 7.5, 9.8], 180, ['diga']),
+        P('even', 'Even Lund', 3, 'DEF', [7.5, 8, 8, 9, 9, 1], 150, []),
+        P('erik', 'Erik Lund', 9, 'DEF', [8, 8, 9, 9, 9, 1], 150, ['valanga']),
+        P('sira', 'Sira Mar', 6, 'MID', [10, 9, 9, 5, 5, 1], 160, ['canto']),
+        P('paco', 'Paco Herrera', 8, 'MID', [9, 9, 9.4, 5, 5, 1], 150, ['serpente']),
+        P('nacho', 'Nacho Ferreyra', 11, 'FWD', [9.8, 9, 9.4, 4, 4, 1], 160, ['tango', 'pampero']),
+        P('rafa', 'Rafa Lima', 10, 'FWD', [10.4, 9, 9.8, 4, 4, 1], 170, ['colibri', 'solare']),
       ]);
     default:
       return T('brasile', 'Brasile U15', 'BRA', 0xffd23f, 0x3fae5a, 0x2f6fd0, 0x3a3a48, 'plain', [
@@ -723,6 +785,210 @@ export const EPISODES: Episode[] = [
       t('FINE DEL SECONDO ARCO', 'OLTRE L\'ALBA'),
     ],
     lose: [L('axel', 'Il vuoto vince sempre.')],
+  },
+  // ---------- terzo arco: IL VENTO DEL MONDO ----------
+  {
+    title: 'Azzurro',
+    place: 'Mondiale dei grandi, girone',
+    objective: { kind: 'vinci' },
+    minutes: 60,
+    sky: 0x6ab0ff,
+    teaches: ['zero'],
+    intro: [
+      t('EPISODIO 15', 'AZZURRO'),
+      n('Tre anni dopo. Nico ha diciotto anni e una lettera in mano: convocato nella Nazionale dei grandi per il Mondiale.'),
+      L('ct', 'Sono Marta Galli, la tua commissaria tecnica. Ti ho chiamato per il tuo coraggio. Ma qui il coraggio non basta.'),
+      L('rocca', 'Bastiano Rocca, capitano. Trentasei anni, tre Mondiali. Questo è il mio ultimo.'),
+      L('rocca', 'E non lo butto via per un ragazzino che tira i gabbiani. Qui non siamo a Portobello.'),
+      L('nico', 'Allora glielo dimostro in campo, capitano.'),
+      L('hoshi', 'Nico Vento! Sono Kenta Hoshi, il numero 10 del Giappone. Ho visto il tuo Tiro dell\'Aurora in TV.'),
+      L('hoshi', 'Da quel giorno mi alleno ogni notte per superarlo. Il mio TIRO STELLA CADENTE è pronto.'),
+      L('takeda', 'E se il tuo tiro passa Kenta, trova me. Ren Takeda. La porta del Giappone è un tempio.'),
+      L('leo', 'Nico, finalmente posso usarlo per la Nazionale. Il mio TIRO ZERO ASSOLUTO è tuo, quando vuoi.'),
+      n('LEO PUÒ USARE IL TIRO ZERO ASSOLUTO!'),
+    ],
+    script: [
+      { when: 'start', lines: [L('telecronista', 'Si apre il Mondiale! Italia contro Giappone, e l\'Italia schiera tre ragazzi della vecchia Under 15!')] },
+      { when: 'rivalTech', arg: 'stellacadente', lines: [L('telecronista', 'Il pallone sale fino alle luci dello stadio... e cade come una stella!'), L('tommaso', 'Brucia ancora nelle mani!')] },
+      { when: 'rivalTech', arg: 'samurai', lines: [L('takeda', 'Un solo taglio. La porta resta chiusa.')] },
+      { when: 'goalFor', lines: [L('rocca', 'Hm. Non male, ragazzino. Non male.')] },
+      { when: 'half', lines: [L('rocca', 'Vento. Nel secondo tempo il pallone te lo passo io. Non farmi pentire.'), L('nico', 'Capitano... grazie!')] },
+    ],
+    win: [
+      L('hoshi', 'La mia stella è caduta... ma ha visto il vento da vicino. Ci rivediamo, Nico.'),
+      L('rocca', 'D\'accordo. La fascia la porto ancora io. Ma da oggi la squadra ti segue.'),
+      n('Quella sera, in albergo, Dario risponde a una telefonata. Quando chiude, ha gli occhi lucidi.'),
+      L('dario', 'Nico... devo partire. Stanotte. Mi dispiace.'),
+      L('nico', 'Partire? Dario, siamo al Mondiale!'),
+      L('dario', 'Lo so. Ti spiegherò. Te lo prometto.'),
+    ],
+    lose: [L('rocca', 'Visto? Il Mondiale non aspetta i ragazzini.')],
+  },
+  {
+    title: 'Luna contro Vento',
+    place: 'Mondiale dei grandi, ottavi di finale',
+    objective: { kind: 'vinci' },
+    minutes: 62,
+    sky: 0xa07ad0,
+    teaches: ['vuoto'],
+    intro: [
+      t('EPISODIO 16', 'LUNA CONTRO VENTO'),
+      n('Il giorno degli ottavi. Nello spogliatoio della Francia, un ragazzo con i capelli d\'argento si allaccia gli scarpini.'),
+      L('dariofr', 'Mia madre è francese, Nico. Sono cresciuto a Lione con lei, prima di venire a Portobello.'),
+      L('mamma', 'Il mio sogno è sempre stato vederlo con la maglia blu del mio paese. Il medico dice che devo riposare... ma oggi sono qui.', true),
+      L('dariofr', 'Gioco per lei. Solo questa volta. Perdonami.'),
+      L('nico', 'Non c\'è niente da perdonare. Ci eravamo promessi di giocare in un vero stadio... non abbiamo mai detto da che parte!'),
+      L('theo', 'Théo Lumière. Con Dario a centrocampo, la Francia brilla due volte. Il mio VALZER DI LUCE vi farà girare la testa.'),
+      L('axel', 'Vento. Mi serve un posto in squadra.'),
+      L('nico', 'Axel Kane?!'),
+      L('axel', 'La commissaria mi ha chiamato al posto di Dario. Non gioco per mio padre. Voglio capire cosa si prova a divertirsi.'),
+      n('AXEL KANE SI UNISCE ALLA SQUADRA! Senza Dario le combo con lui non ci sono: prova il TIRO CREPUSCOLO con Axel.'),
+    ],
+    script: [
+      { when: 'start', lines: [L('telecronista', 'Che storia! I due ragazzi della promessa sulla spiaggia, uno contro l\'altro!')] },
+      { when: 'rivalTech', arg: 'lunanuova', lines: [L('dariofr', 'La LUNA NUOVA. Quella che non si vede.'), L('gigi', 'Era davanti a me... e poi non c\'era più!')] },
+      { when: 'rivalTech', arg: 'passoluna', lines: [L('nico', 'Il passaggio luna... adesso è contro di noi.')] },
+      { when: 'rivalTech', arg: 'valzer', lines: [L('telecronista', 'Théo Lumière gira su sé stesso come in un valzer!')] },
+      { when: 'goalFor', lines: [L('dariofr', 'Bel gol, Nico. Non mi aspettavo niente di meno.')] },
+      { when: 'half', lines: [L('mamma', 'Dario! Gioca col sorriso, come quando eri piccolo!'), L('axel', 'Vento, guarda: anche lui sorride. È strano giocare così?'), L('nico', 'È il modo più bello che c\'è.')] },
+    ],
+    win: [
+      L('dariofr', 'La luna ha perso... e io non sono mai stato così felice di perdere.'),
+      L('mamma', 'Hai giocato col cuore, Dario. Il colore della maglia non conta.'),
+      L('dariofr', 'Nico, adesso vinci anche per me. La sciarpa la porto a righe: metà blu, metà azzurra.'),
+      n('Ai quarti, l\'Italia passa contro gli Stati Uniti. In semifinale c\'è la Germania. Sulla sua panchina siede un uomo con gli occhiali scuri.'),
+      L('kane', 'Ciao, Axel. Ti sono mancato?'),
+      L('axel', '...Papà.'),
+    ],
+    lose: [L('dariofr', 'Stavolta la luna ha oscurato il vento. Rialzati, Nico.')],
+  },
+  {
+    title: 'La fortezza di Kane',
+    place: 'Mondiale dei grandi, semifinale',
+    objective: { kind: 'vinci' },
+    minutes: 64,
+    sky: 0x4a5a7a,
+    night: true,
+    injured: { tommaso: 0.75 },
+    intro: [
+      t('EPISODIO 17', 'LA FORTEZZA DI KANE'),
+      n('Il Direttor Kane è il nuovo commissario tecnico della Germania. E ha portato con sé il suo metodo.'),
+      L('kane', 'Lukas Eisen: cento tiri al giorno da quando aveva sei anni. Konrad Fels: mai un gol subito in allenamento. Perfetti.'),
+      L('lukas', 'Il direttore dice che il calcio è un martello. Io colpisco finché il muro non cade.'),
+      L('konrad', 'Nessun muro cade, qui. Questa è LA FORTEZZA.'),
+      L('tommaso', 'Ho preso un colpo alla mano contro il tiro di Théo. Gioco lo stesso. Non chiedetemi di stare fuori.'),
+      L('kane', 'Axel, è l\'ultima occasione. Torna con me e ti renderò il più grande di tutti.'),
+      L('axel', 'Il più grande? Io volevo solo che tu mi guardassi giocare. Adesso gioco per loro.'),
+      n('INFORTUNIO: Tommaso ha meno energia. Proteggi la porta e non lasciare tirare Lukas!'),
+    ],
+    script: [
+      { when: 'start', lines: [L('telecronista', 'Semifinale sotto le stelle! La Germania di Kane non ha ancora subito un gol in tutto il Mondiale!')] },
+      { when: 'rivalTech', arg: 'martello', lines: [L('telecronista', 'Il TIRO MARTELLO! Sembra che la traversa tremi ancora!'), L('tommaso', 'La mano... non importa. Ancora!')] },
+      { when: 'rivalTech', arg: 'fortezza', lines: [L('konrad', 'Te l\'avevo detto. La fortezza non cade.'), L('leo', 'Ogni parata così lo stanca. Continuiamo a tirare!')] },
+      { when: 'goalFor', lines: [L('axel', 'Papà, guarda! Hai visto? Questo è divertimento!')] },
+      { when: 'half', lines: [L('lukas', 'La gamba... fa male. Ma il direttore dice di continuare.'), L('nico', 'Lukas, nessuna partita vale una gamba. Fermati, se serve. Il pallone ti aspetta.')] },
+      {
+        when: 'late',
+        arg: 50,
+        refill: 'tommaso',
+        lines: [
+          L('rocca', 'Tommaso! Quelle mani hanno fermato il mondo intero. Ancora quindici minuti e poi le metti nel ghiaccio!'),
+          L('tommaso', 'Agli ordini, capitano. MANI D\'ACCIAIO... ancora una volta!'),
+          n('L\'energia di Tommaso torna al massimo!'),
+        ],
+      },
+    ],
+    win: [
+      L('lukas', 'Abbiamo perso. Ma... è la prima volta che una partita mi piace così tanto.'),
+      L('kane', 'Corrado aveva ragione. Ho contato tutto... tranne la gioia.'),
+      L('axel', 'Papà, vieni a vedere la finale. Dagli spalti. Come un tifoso qualunque.'),
+      L('kane', '...Mi siederò in ultima fila.'),
+      n('In finale c\'è il Brasile. E il suo numero 10 è un vecchio amico.'),
+      L('rafa', 'Cinque anni che aspetto questo ballo, Vento. Stavolta la musica la scelgo io.'),
+    ],
+    lose: [L('kane', 'I numeri vincono ancora, Axel. Torna a casa.')],
+  },
+  {
+    title: 'Il cielo sopra il mondo',
+    place: 'Finale del Mondiale dei grandi',
+    objective: { kind: 'vinci' },
+    minutes: 70,
+    sky: 0xffa860,
+    intro: [
+      t('EPISODIO 18', 'IL CIELO SOPRA IL MONDO'),
+      n('La finale. Centomila persone. In tribuna, uno accanto all\'altro: il Maestro, Papà, Bea, Dario con la sciarpa a righe... e in ultima fila, il Direttor Kane.'),
+      L('rocca', 'Ragazzi, questa è la mia ultima partita. Vent\'anni di calcio. Fatemela ricordare.'),
+      L('rafa', 'Il Brasile ha una danza nuova: la SAMBA DEL CARNEVALE. Nessuno è mai riuscito a seguirla.'),
+      L('caio', 'E se anche ci riesci, trovi me. Il mio RUGGITO DELLA GIUNGLA fa tremare la rete.'),
+      L('maestro', 'Nico. Vent\'anni fa non ho finito una finale. Tre anni fa l\'abbiamo finita insieme. Oggi è tutta tua.'),
+      L('nico', 'No, Maestro. È di tutti. Di chi è in campo e di chi è lassù.'),
+    ],
+    script: [
+      { when: 'start', lines: [L('telecronista', 'Italia contro Brasile, la finale del Mondiale! Il ragazzo del porto contro il ragazzo che danza!')] },
+      { when: 'rivalTech', arg: 'carnevale', lines: [L('telecronista', 'La SAMBA DEL CARNEVALE! Rafa Lima ha fatto ballare mezza difesa!'), L('rocca', 'Ah, la gioventù... ma il vecchio leone morde ancora!')] },
+      { when: 'rivalTech', arg: 'giungla', lines: [L('caio', 'ROAAAR! La giungla non perdona!')] },
+      { when: 'goalFor', lines: [L('dario', 'NICOOO! Lo sapevo! Lo sapevo!')] },
+      { when: 'half', lines: [L('dario', 'Nico! Il vento non ha bisogno della luna per soffiare. Ha bisogno di tutti noi!'), L('papa', 'Rema, figliolo. Il porto è vicino.')] },
+      {
+        when: 'late',
+        arg: 58,
+        unlock: 'eterno',
+        refill: 'nico',
+        lines: [
+          L('maestro', 'Il gabbiano, la cometa, l\'aurora, la nova... ogni tiro che hai imparato è un vento diverso.'),
+          L('papa', 'E il mare li porta tutti, Nico. Tutti insieme.'),
+          L('nico', 'Tutti i venti del mondo... in un solo tiro! TIRO DEL VENTO ETERNO!'),
+          n('NUOVA TECNICA: TIRO DEL VENTO ETERNO! L\'energia di Nico torna al massimo.'),
+        ],
+      },
+    ],
+    win: [
+      n('L\'ITALIA È CAMPIONE DEL MONDO!'),
+      L('rafa', 'Hai danzato meglio di me, stavolta. Ma il ballo non finisce mai, amico.'),
+      L('rocca', 'Vent\'anni ad aspettare questa coppa. Tieni, Vento: la fascia da capitano adesso è tua.'),
+      L('nico', 'Capitano... la porterò con onore.'),
+      L('kane', 'Ho applaudito. Non lo facevo da trent\'anni.'),
+      L('maestro', 'Nico, una sola cosa: domenica tutti a Portobello. Sul campo della collina.'),
+    ],
+    lose: [L('rafa', 'Il carnevale vince sempre. Ma ti aspetto per la rivincita, Vento.')],
+  },
+  {
+    title: 'La partita delle stelle',
+    place: 'Portobello, il campo sulla collina',
+    objective: { kind: 'vinci' },
+    minutes: 60,
+    sky: 0x7ac8ff,
+    intro: [
+      t('EPISODIO 19', 'LA PARTITA DELLE STELLE'),
+      n('Una domenica di sole, sul vecchio campo della collina. Tutta Portobello è seduta sull\'erba.'),
+      L('maestro', 'Ho invitato qualche amico. Tutti quelli che vi hanno resi più forti.'),
+      L('erik', 'Noi siamo venuti dalla Norvegia.'),
+      L('even', 'Con la neve nella valigia.'),
+      L('sira', 'E io ho portato la tempesta. Per sicurezza.'),
+      L('nacho', 'Un ultimo tango, amigo?'),
+      L('rafa', 'I RIVALI DEL MONDO contro i ragazzi del porto. Che bella festa!'),
+      L('dario', 'Nico, stavolta sono dalla tua parte. Come promesso, tanto tempo fa.'),
+      L('kane', 'E io faccio l\'arbitro. Tranquilli: oggi conto solo i gol.'),
+      L('nico', 'Allora contiamone tanti! Ragazzi del porto... si gioca!'),
+    ],
+    script: [
+      { when: 'start', lines: [L('telecronista', 'Che squadre! Non c\'è una coppa in palio, solo il divertimento. È la partita più bella dell\'anno!')] },
+      { when: 'rivalTech', arg: 'valanga', lines: [L('even', 'La valanga è tornata!'), L('tommaso', 'Stavolta non mi fa paura!')] },
+      { when: 'rivalTech', arg: 'canto', lines: [L('sira', 'Senti il mio canto, Gigi?'), L('gigi', 'Sì... e non mi piace per niente!')] },
+      { when: 'goalFor', lines: [L('dario', 'Come ai vecchi tempi, Nico!')] },
+      { when: 'half', lines: [L('papa', 'Nico, guarda lassù: la corriera è appena arrivata.'), L('nico', 'Chi c\'è sulla corriera?')] },
+    ],
+    win: [
+      L('rafa', 'Che festa! Il prossimo anno la facciamo a Rio.'),
+      n('Dalla corriera scende un ragazzino di undici anni. Ha una valigia... e un pallone.'),
+      L('nico', 'Ehi! Sei nuovo? Vuoi giocare con noi?'),
+      L('maestro', 'Hai visto, Nico? Il vento ha fatto il giro del mondo. E adesso ricomincia.'),
+      L('papa', 'Te lo ricordi? "Un giorno sentirai il mio nome in mezzo al mare."'),
+      L('nico', 'E tu l\'hai sentito, papà?'),
+      L('papa', 'In tutti i mari del mondo, figliolo.'),
+      t('FINE DEL TERZO ARCO', 'IL VENTO DEL MONDO'),
+    ],
+    lose: [L('nacho', 'Si rigioca! Alla festa si rigioca sempre!')],
   },
 ];
 
