@@ -9,6 +9,7 @@ import { load } from '../save/storage';
 import { CHANGELOG, VERSION_TAG } from '../ui/version';
 import { openPersonalizza } from '../ui/personalizza';
 import { currentCustom } from '../data/custom';
+import { openCodiceSquadra, takePendingCode } from '../ui/codiceSquadra';
 
 export class TitleScene extends Phaser.Scene {
   private modal?: Phaser.GameObjects.Container;
@@ -21,6 +22,8 @@ export class TitleScene extends Phaser.Scene {
     fadeIn(this, 400);
     music.play('menu');
     this.build();
+    const shared = takePendingCode();
+    if (shared) this.time.delayedCall(300, () => openCodiceSquadra(() => this.rebuild(), shared));
     this.scale.on('resize', this.rebuild, this);
     this.events.once('shutdown', () => {
       this.scale.off('resize', this.rebuild, this);

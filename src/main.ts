@@ -25,11 +25,14 @@ import { WorldTourScene } from './scenes/WorldTourScene';
 import { ExtraScene } from './scenes/ExtraScene';
 import { SlalomScene } from './scenes/SlalomScene';
 import { loadCustom } from './data/custom';
+import { readSharedLink } from './ui/codiceSquadra';
 import { sfx } from './audio/sfx';
 import { commentary } from './audio/commentary';
 
 // file di personalizzazione (nomi, statistiche): prima di creare le scene
 loadCustom();
+// codice squadra arrivato da un link: lo apre il menu
+readSharedLink();
 
 export const GAME_H = 360;
 
