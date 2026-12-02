@@ -68,8 +68,16 @@ export class TitleScene extends Phaser.Scene {
     this.tweens.add({ targets: ball, angle: 360, duration: 1400, repeat: -1 });
 
     // menu
-    let y = 112;
+    // 12 modalità: righe un po' più fitte per farle stare tutte
+    const step = MODES.length > 10 ? 19 : 24;
+    let y = MODES.length > 10 ? 111 : 112;
     const sv = load();
+    const cupBadge = (c: 'coppa' | 'mondiale') => {
+      const st = sv.cups?.[c];
+      if (!st) return (sv.cupWins?.[c] ?? 0) > 0 ? `${sv.cupWins![c]} VINTI` : 'NUOVO';
+      if (st.phase === 'fine') return 'FINITO';
+      return st.phase === 'qual' ? 'QUALIF.' : st.phase === 'gironi' ? 'GIRONI' : 'IN CORSA';
+    };
     const survBest = sv.survivalBest?.bestRound ?? 0;
     const wt = sv.worldTour;
     for (const m of MODES) {
@@ -78,7 +86,7 @@ export class TitleScene extends Phaser.Scene {
         lx,
         y,
         210,
-        20,
+        step - 3,
         m.title,
         () => {
           if (!m.available) return;
@@ -88,13 +96,13 @@ export class TitleScene extends Phaser.Scene {
           this.scene.stop();
         },
         {
-          color: !m.available ? 0x3a3d55 : m.id === 'worldtour' ? 0x1b8f9a : m.id === 'mito' ? 0x8a3fd0 : m.id === 'conquista' ? 0x2f9a50 : m.id === 'manager' ? 0xc07a1a : m.id === 'leggenda' ? 0xe85a1a : m.id === 'sopravvivenza' ? 0xd02f6f : m.id === 'duello' ? 0x7a3fd0 : m.id === 'quick' ? 0xe8443a : 0x2f6fd0,
-          badge: !m.available ? 'PRESTO' : m.id === 'worldtour' ? (wt?.finished ? 'VINTO' : wt ? `${wt.step}/6` : 'NUOVO') : m.id === 'mito' ? 'STORIA' : m.id === 'leggenda' ? 'NUOVO: STELLE' : m.id === 'sopravvivenza' ? (survBest > 0 ? `REC ${survBest}` : 'ROGUELITE') : m.id === 'duello' ? (sv.duello?.bestStreak ? `SERIE ${sv.duello.bestStreak}` : 'NUOVO') : undefined,
+          color: !m.available ? 0x3a3d55 : m.id === 'mondiale' ? 0x1f8f45 : m.id === 'coppa' ? 0x23409a : m.id === 'worldtour' ? 0x1b8f9a : m.id === 'mito' ? 0x8a3fd0 : m.id === 'conquista' ? 0x2f9a50 : m.id === 'manager' ? 0xc07a1a : m.id === 'leggenda' ? 0xe85a1a : m.id === 'sopravvivenza' ? 0xd02f6f : m.id === 'duello' ? 0x7a3fd0 : m.id === 'quick' ? 0xe8443a : 0x2f6fd0,
+          badge: !m.available ? 'PRESTO' : m.id === 'mondiale' || m.id === 'coppa' ? cupBadge(m.id) : m.id === 'worldtour' ? (wt?.finished ? 'VINTO' : wt ? `${wt.step}/6` : 'NUOVO') : m.id === 'mito' ? 'STORIA' : m.id === 'leggenda' ? 'NUOVO: STELLE' : m.id === 'sopravvivenza' ? (survBest > 0 ? `REC ${survBest}` : 'ROGUELITE') : m.id === 'duello' ? (sv.duello?.bestStreak ? `SERIE ${sv.duello.bestStreak}` : 'NUOVO') : undefined,
           size: m.title.length > 18 ? 7 : 8,
         },
       );
       if (!m.available) b.setEnabled(false);
-      y += 24;
+      y += step;
     }
 
     // record e opzioni

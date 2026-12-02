@@ -5,7 +5,7 @@ import type { MatchTally } from './tally';
  * Modalità di gioco. Ogni modalità prepara le partite (MatchConfig) e decide
  * cosa succede dopo il fischio finale, sempre sopra la stessa simulazione.
  */
-export type ModeId = 'quick' | 'torneo' | 'missioni' | 'mito' | 'conquista' | 'worldtour' | 'manager' | 'leggenda' | 'sopravvivenza' | 'duello';
+export type ModeId = 'quick' | 'torneo' | 'missioni' | 'mito' | 'conquista' | 'worldtour' | 'manager' | 'leggenda' | 'sopravvivenza' | 'duello' | 'coppa' | 'mondiale';
 
 export interface ModeInfo {
   id: ModeId;
@@ -18,6 +18,8 @@ export interface ModeInfo {
 
 export const MODES: ModeInfo[] = [
   { id: 'quick', title: 'PARTITA VELOCE', desc: '5 contro 5 contro la CPU', available: true, scene: 'setup' },
+  { id: 'mondiale', title: 'MONDIALE', desc: '40 nazionali: qualificazioni, gironi, ottavi e finale', available: true, scene: 'mondiale' },
+  { id: 'coppa', title: 'COPPA DEI CAMPIONI', desc: 'Gironi e scontri diretti tra i grandi club', available: true, scene: 'coppa' },
   { id: 'torneo', title: 'TORNEO', desc: 'Coppa a eliminazione diretta', available: true, scene: 'tournament' },
   { id: 'missioni', title: 'MISSIONI', desc: 'Sfide con obiettivi speciali', available: true, scene: 'missions' },
   { id: 'sopravvivenza', title: 'SOPRAVVIVENZA', desc: 'Roguelite 5v5: regole folli, ruba giocatori e scala i round', available: true, scene: 'survival' },

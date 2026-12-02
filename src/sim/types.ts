@@ -60,6 +60,8 @@ export interface TeamDef {
   core?: number[];
   /** Forza complessiva 1–5 (stelle). */
   stars: number;
+  /** Cognomi da usare per i giocatori generati (nazionali: cognomi del paese). */
+  namePool?: string[];
 }
 
 export type Difficulty = 'facile' | 'normale' | 'difficile';
