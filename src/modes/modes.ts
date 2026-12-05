@@ -1,11 +1,15 @@
 import type { MatchConfig, MatchResult } from '../sim/types';
 import type { MatchTally } from './tally';
+import type { CronacaLine } from './cronaca';
 
 /**
  * Modalità di gioco. Ogni modalità prepara le partite (MatchConfig) e decide
  * cosa succede dopo il fischio finale, sempre sopra la stessa simulazione.
  */
-export type ModeId = 'quick' | 'torneo' | 'missioni' | 'mito' | 'conquista' | 'worldtour' | 'manager' | 'leggenda' | 'sopravvivenza' | 'duello' | 'coppa' | 'mondiale';
+export type ModeId = 'quick' | 'torneo' | 'missioni' | 'mito' | 'conquista' | 'worldtour' | 'manager' | 'leggenda' | 'sopravvivenza' | 'duello' | 'coppa' | 'mondiale'
+  /** Sala giochi: partita del giorno con la regola strana e due giocatori sullo stesso telefono. */
+  | 'sfida'
+  | 'duo';
 
 export interface ModeInfo {
   id: ModeId;
@@ -59,4 +63,6 @@ export interface MatchOutcome {
   tally: MatchTally;
   /** Punti stile della squadra umana (dribbling, tunnel, gol speciali). */
   style?: number;
+  /** Momenti chiave della telecronaca scritta. */
+  cronaca?: CronacaLine[];
 }

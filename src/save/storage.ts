@@ -11,6 +11,7 @@ import type { SurvivalRecord, SurvivalState } from '../modes/survival';
 import type { DuelloRecord } from '../modes/duello';
 import type { WorldTourState } from '../modes/worldTour';
 import type { FormationId } from '../sim/types';
+import type { StranaSave } from '../modes/strana';
 import type { CupComp, CupHonour, CupState } from '../modes/cups';
 
 const KEY = 'pixel-calcio-arcade:v1';
@@ -49,6 +50,10 @@ export interface SaveData {
     /** Partita veloce a 11 contro 11 e relativo modulo. */
     bigFormat?: boolean;
     formation11?: FormationId;
+    /** Telecronaca scritta in partita (attiva di serie). */
+    cronaca?: boolean;
+    /** Stanchezza e infortuni muscolari (attivi di serie). */
+    fatigue?: boolean;
   };
   record: { played: number; won: number; drawn: number; lost: number; goalsFor: number; goalsAgainst: number };
   /** Diventa un mito (storia). */
@@ -75,6 +80,8 @@ export interface SaveData {
   duello?: DuelloRecord;
   /** Street World Tour: campagna internazionale. */
   worldTour?: WorldTourState;
+  /** Partita del giorno con la regola strana (Sala giochi). */
+  strana?: StranaSave;
   /** Coppa dei Campioni e Mondiale in corso. */
   cups?: Partial<Record<CupComp, CupState>>;
   /** Ultime scelte fatte prima di iniziare (squadra, formato). */

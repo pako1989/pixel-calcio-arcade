@@ -135,6 +135,54 @@ export const PITCHES: Record<PitchId, PitchDef> = {
       { x: 570, y: 335, r: 22, period: 9, phase: 0 },
     ],
   },
+  palazzetto: {
+    ...base,
+    id: 'palazzetto',
+    name: 'Palazzetto Futsal',
+    rule: 'Calcetto al chiuso: pallone a rimbalzo controllato, sponde vivaci e porte piccole.',
+    goalWidth: 88,
+    ballFriction: 0.85,
+    ballBounce: 0.3,
+    wallBounce: 0.9,
+    playerSpeed: 1.03,
+    playerGrip: 1.1,
+    cage: true,
+  },
+  luna: {
+    ...base,
+    id: 'luna',
+    name: 'Base Lunare',
+    rule: 'Gravità lunare: i palloni alti volano lontanissimo e ricadono piano. Pallonetti!',
+    ballFriction: 0.8,
+    ballBounce: 0.7,
+    wallBounce: 0.8,
+    playerSpeed: 0.96,
+    playerGrip: 0.82,
+    gravity: 0.38,
+  },
+  deserto: {
+    ...base,
+    id: 'deserto',
+    name: 'Oasi nel Deserto',
+    rule: 'Dune di sabbia morbida rallentano chi le attraversa; il vento caldo devia i palloni alti.',
+    ballFriction: 1.25,
+    ballBounce: 0.45,
+    playerSpeed: 0.97,
+    wind: true,
+    windPower: 1.15,
+    mud: [
+      { x: 300, y: 120, rx: 60, ry: 30 },
+      { x: 540, y: 360, rx: 60, ry: 30 },
+      { x: 420, y: 240, rx: 44, ry: 26 },
+    ],
+  },
+  bolgia: {
+    ...base,
+    id: 'bolgia',
+    name: 'Stadio Bolgia',
+    rule: 'Tifo infernale: chi è sotto nel punteggio è spinto dal pubblico (più veloce, SUPER più rapido).',
+    crowdPush: true,
+  },
 };
 
 export const PITCH_ORDER: PitchId[] = [
@@ -149,10 +197,14 @@ export const PITCH_ORDER: PitchId[] = [
   'flipper',
   'fango',
   'vulcano',
+  'palazzetto',
+  'luna',
+  'deserto',
+  'bolgia',
 ];
 
 /** Campi che si possono ingrandire per l'11 contro 11 (senza ostacoli, respingenti o zone speciali). */
-export const BIG_PITCHES: PitchId[] = ['stadio', 'spiaggia', 'neve', 'tetto', 'montagna', 'molo'];
+export const BIG_PITCHES: PitchId[] = ['stadio', 'spiaggia', 'neve', 'tetto', 'montagna', 'molo', 'luna', 'bolgia'];
 
 /** Versione "grande" di un campo per l'11 contro 11: più lungo, porte più larghe, giocatori un po' più rapidi. */
 export function bigPitch(p: PitchDef): PitchDef {

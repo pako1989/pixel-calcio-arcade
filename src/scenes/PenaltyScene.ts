@@ -21,6 +21,7 @@ import {
   newShootout,
   nextTeam,
   resolveShot,
+  keeperReach,
   takers,
   taken,
   userReach,
@@ -49,11 +50,15 @@ export interface SinglePenalty {
 /** Dati della scena: dopo una partita del torneo, la sfida ai rigori da sola o un rigore in partita. */
 export interface PenaltyData {
   outcome?: MatchOutcome;
-  standalone?: { home: TeamDef; away: TeamDef; difficulty: Difficulty };
+  /** `duo`: due giocatori sullo stesso telefono (chi para sceglie il tuffo di nascosto). */
+  standalone?: { home: TeamDef; away: TeamDef; difficulty: Difficulty; duo?: boolean };
   single?: SinglePenalty;
 }
 
-type Phase = 'intro' | 'aim' | 'power' | 'userKick' | 'cpuRun' | 'flight' | 'result' | 'end';
+type Phase = 'intro' | 'hide' | 'aim' | 'power' | 'userKick' | 'cpuRun' | 'flight' | 'result' | 'end';
+
+/** Portiere umano che sceglie il tuffo in anticipo (due giocatori). */
+const keeperReachDuo = (gk: PlayerDef) => keeperReach(gk, 0.4);
 
 const LATE_WINDOW: Record<Difficulty, number> = { facile: 0.3, normale: 0.22, difficile: 0.15 };
 
@@ -91,6 +96,12 @@ export class PenaltyScene extends Phaser.Scene {
   private flightT = 0;
   private endLayer?: Phaser.GameObjects.Container;
   private beatT = 0;
+  /** Due giocatori: tuffo scelto di nascosto dal portiere. */
+  private secret: GoalPoint | null = null;
+
+  private get duo(): boolean {
+    return !!this.d.standalone?.duo;
+  }
 
   constructor() {
     super('penalties');
@@ -309,10 +320,14 @@ export class PenaltyScene extends Phaser.Scene {
     this.meterG.clear();
     // il tiratore cammina verso il dischetto
     this.tweens.add({ targets: this.kicker, y: SPOT_Y + 46, duration: 450, ease: 'Sine.easeOut' });
-    const human = t === 0;
+    const human = t === 0 || this.duo;
+    this.secret = null;
     const sudden = !one && taken(this.so)[0] >= 5 && taken(this.so)[1] >= 5;
     const label = `${this.taker.name.toUpperCase()}${sudden ? ' · A OLTRANZA' : ''}`;
-    if (human) {
+    if (this.duo) {
+      this.phase = 'hide';
+      this.hint.setText(`G${2 - t} PARA: tocca dove ti tuffi\n(G${t + 1} non guardare!)`).setAlign('center');
+    } else if (human) {
       this.phase = 'aim';
       this.hint.setText(`${label}\nTocca la porta per mirare`).setAlign('center');
     } else {
@@ -324,7 +339,8 @@ export class PenaltyScene extends Phaser.Scene {
   }
 
   private onKey() {
-    if (this.phase === 'aim') {
+    if (this.phase === 'hide') this.hideDive({ u: this.rng.range(-1, 1), v: this.rng.range(0.1, 0.8) });
+    else if (this.phase === 'aim') {
       this.aim = { u: 0.6 * (this.rng.chance(0.5) ? 1 : -1), v: 0.3 };
       this.startPower();
     } else if (this.phase === 'power') this.userKick();
@@ -336,11 +352,13 @@ export class PenaltyScene extends Phaser.Scene {
 
   private onDown(p: Phaser.Input.Pointer) {
     if (this.endLayer || this.scene.isPaused()) return;
-    if (this.phase === 'aim' && this.inGoalArea(p)) {
+    if (this.phase === 'hide' && this.inGoalArea(p)) {
+      this.hideDive(this.unmap(p.x, p.y));
+    } else if (this.phase === 'aim' && this.inGoalArea(p)) {
       this.setAim(p);
     } else if (this.phase === 'power') {
       this.userKick();
-    } else if ((this.phase === 'cpuRun' || this.phase === 'flight') && !this.dive && this.shooter === 1) {
+    } else if ((this.phase === 'cpuRun' || this.phase === 'flight') && !this.dive && this.shooter === 1 && !this.duo) {
       this.userDive(p);
     }
   }
@@ -354,6 +372,16 @@ export class PenaltyScene extends Phaser.Scene {
       this.setAim(p);
       this.startPower();
     }
+  }
+
+  /** Due giocatori: il portiere ha scelto, ora tocca a chi tira. */
+  private hideDive(a: GoalPoint) {
+    this.secret = { u: Phaser.Math.Clamp(a.u, -1.05, 1.05), v: Phaser.Math.Clamp(a.v, 0, 1) };
+    sfx.click();
+    this.phase = 'aim';
+    const t = this.shooter;
+    this.showBig('PASSA IL TELEFONO', `Tira G${t + 1}`, t === 0 ? '#ffd23f' : '#3fd0ff', 900);
+    this.hint.setText(`G${t + 1} TIRA: ${this.taker.name.toUpperCase()}\nTocca la porta per mirare`).setAlign('center');
   }
 
   private setAim(p: Phaser.Input.Pointer) {
@@ -406,9 +434,15 @@ export class PenaltyScene extends Phaser.Scene {
     this.kickAt = 0.35;
     this.hint.setText('');
     this.shot = userShot(this.aim!, this.power, this.taker, this.rng);
-    const gk = this.d.single ? this.d.single.keeper : keeperOf(this.teams[1]);
-    this.dive = cpuDive(this.shot, this.diff, this.power, this.rng);
-    this.reach = cpuReach(gk, this.diff, this.power);
+    const gk = this.d.single ? this.d.single.keeper : keeperOf(this.teams[1 - this.shooter]);
+    if (this.duo && this.secret) {
+      // il tuffo è stato scelto prima: niente lettura del tiro, ma un po' più di braccia
+      this.dive = this.secret;
+      this.reach = keeperReachDuo(gk);
+    } else {
+      this.dive = cpuDive(this.shot, this.diff, this.power, this.rng);
+      this.reach = cpuReach(gk, this.diff, this.power);
+    }
     this.outcome = resolveShot(this.shot, this.dive, this.reach);
   }
 
@@ -429,7 +463,7 @@ export class PenaltyScene extends Phaser.Scene {
     sfx.kick(this.shooter === 0 ? this.power : 0.75);
     this.phase = 'flight';
     this.flightT = 0;
-    if (this.shooter === 0) {
+    if (this.shooter === 0 || this.duo) {
       if (this.dive) this.animateDive(this.dive, 330);
       else this.keeperHop();
     } else {
@@ -498,8 +532,8 @@ export class PenaltyScene extends Phaser.Scene {
     this.phaseT = 1.9;
     const res = this.outcome;
     this.so.kicks.push({ team: this.shooter, taker: this.taker.name, result: res });
-    const mine = this.shooter === 0;
-    const good = (res === 'gol') === mine;
+    const mine = this.shooter === 0 || this.duo;
+    const good = this.duo || (res === 'gol') === mine;
     const { x, y } = this.map(this.shot);
     if (res === 'gol') {
       sfx.net();
@@ -553,10 +587,11 @@ export class PenaltyScene extends Phaser.Scene {
     this.endLayer = c;
     const bg = this.add.rectangle(0, 0, W, H, 0x0a0816, 0.6).setOrigin(0);
     c.add(bg);
-    const t = shadowTxt(this, W / 2, H / 2 - 50, w === 0 ? 'HAI VINTO!' : 'HAI PERSO', 24, w === 0 ? '#ffd23f' : '#ff5a5a', '#1a1222', 3);
+    const title = this.duo ? `VINCE G${w + 1}!` : w === 0 ? 'HAI VINTO!' : 'HAI PERSO';
+    const t = shadowTxt(this, W / 2, H / 2 - 50, title, 24, this.duo ? (w === 0 ? '#ffd23f' : '#3fd0ff') : w === 0 ? '#ffd23f' : '#ff5a5a', '#1a1222', 3);
     c.add(t.c);
     c.add(txt(this, W / 2, H / 2 - 14, `Rigori ${g[0]} - ${g[1]}  ·  passa ${this.teams[w].name}`, 8, '#ffffff'));
-    if (w === 0) {
+    if (w === 0 || this.duo) {
       const conf = this.add.particles(0, 0, 'confetti', {
         x: { min: 0, max: W },
         y: -6,
@@ -577,6 +612,13 @@ export class PenaltyScene extends Phaser.Scene {
         this.scene.stop();
       }, { color: COLORS.good, textColor: '#1a1222' });
       c.add(b.c);
+    } else if (this.duo) {
+      const again = button(this, W / 2 + 90, H / 2 + 40, 160, 32, 'RIVINCITA', () => this.scene.restart(this.d), { color: COLORS.good, textColor: '#1a1222' });
+      const menu = button(this, W / 2 - 90, H / 2 + 40, 160, 32, 'SALA GIOCHI', () => {
+        this.scene.launch('extra');
+        this.scene.stop();
+      }, { color: 0x3a3d55 });
+      c.add([again.c, menu.c]);
     } else {
       // sfida ai rigori: un pacchetto di figurine (due se vinci)
       save((d) => {
@@ -660,7 +702,7 @@ export class PenaltyScene extends Phaser.Scene {
         break;
     }
     // portiere che si muove sulla linea in attesa
-    if ((this.phase === 'aim' || this.phase === 'power' || this.phase === 'cpuRun') && !this.dive) {
+    if ((this.phase === 'hide' || this.phase === 'aim' || this.phase === 'power' || this.phase === 'cpuRun') && !this.dive) {
       const t = this.time.now / 1000;
       this.keeper.x = this.cx + Math.sin(t * 2.2) * 10;
       this.keeper.setFrame(frameIndex('down', Math.sin(t * 4.4) > 0 ? 'idle' : 'celebrate'));

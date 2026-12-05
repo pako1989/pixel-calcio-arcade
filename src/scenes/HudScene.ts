@@ -19,6 +19,8 @@ interface TouchButton {
   color: number;
   label: Phaser.GameObjects.Text;
   pointer: number | null;
+  /** Di chi è il tasto: 0 primo giocatore, 1 secondo (due sullo stesso telefono). */
+  owner: 0 | 1;
 }
 
 export class HudScene extends Phaser.Scene {
@@ -35,6 +37,10 @@ export class HudScene extends Phaser.Scene {
   private condT?: Phaser.GameObjects.Text;
   private buttons: TouchButton[] = [];
   private joy = { pointer: null as number | null, bx: 0, by: 0, kx: 0, ky: 0 };
+  /** Joystick del secondo giocatore (a destra). */
+  private joy2 = { pointer: null as number | null, bx: 0, by: 0, kx: 0, ky: 0 };
+  /** Due giocatori sullo stesso telefono: comandi divisi a sinistra e a destra. */
+  private duo = false;
   private touch = true;
   private msgQueue: Phaser.GameObjects.Container[] = [];
   private pauseLayer?: Phaser.GameObjects.Container;
@@ -50,6 +56,9 @@ export class HudScene extends Phaser.Scene {
   private nameKey = '';
   /** Fino a quando è visibile il taglio della supermossa (le scritte vanno sotto). */
   private cutinUntil = 0;
+  /** Telecronaca scritta: ultima riga in alto a sinistra. */
+  private cronT?: Phaser.GameObjects.Text;
+  private cronHide?: Phaser.Time.TimerEvent;
 
   constructor() {
     super('hud');
@@ -60,6 +69,8 @@ export class HudScene extends Phaser.Scene {
     this.touch = isTouch();
     this.buttons = [];
     this.joy.pointer = null;
+    this.joy2.pointer = null;
+    this.duo = !!this.match.sim.second;
     this.msgQueue = [];
     this.pauseLayer = undefined;
     this.halftime = undefined;
@@ -82,7 +93,7 @@ export class HudScene extends Phaser.Scene {
       cfg.pitch.slope ? 'PENDENZA' : '',
       cfg.pitch.waves ? 'ONDE' : '',
       cfg.pitch.bumpers?.length ? 'FLIPPER' : '',
-      cfg.pitch.mud?.length ? 'FANGO' : '',
+      cfg.pitch.mud?.length ? (cfg.pitch.id === 'deserto' ? 'DUNE' : 'FANGO') : '',
       cfg.pitch.geysers?.length ? 'GEYSER' : '',
       cfg.weather && cfg.weather !== 'sereno' && cfg.weather !== 'vento' ? cfg.weather.toUpperCase() : '',
       cfg.night && cfg.pitch.id !== 'tetto' ? 'NOTTE' : '',
@@ -100,7 +111,7 @@ export class HudScene extends Phaser.Scene {
     this.pauseBtn = button(this, 0, 0, 26, 22, 'II', () => this.togglePause(true), { size: 8 });
 
     if (this.touch) {
-      const mk = (id: TouchButton['id'], label: string, color: number): TouchButton => ({
+      const mk = (id: TouchButton['id'], label: string, color: number, owner: 0 | 1 = 0): TouchButton => ({
         id,
         x: 0,
         y: 0,
@@ -108,11 +119,24 @@ export class HudScene extends Phaser.Scene {
         color,
         label: txt(this, 0, 0, label, 6, '#ffffff'),
         pointer: null,
+        owner,
       });
       this.buttons.push(mk('shoot', 'TIRA', 0xe8443a), mk('pass', 'PASSA', 0x2f8be0), mk('sprint', 'SCATTO', 0xe0a020));
       this.superBtn = mk('special', 'SUPER', 0xff3fa4);
       if (this.match.launch.config.specials !== false) this.buttons.push(this.superBtn);
       else this.superBtn.label.setVisible(false);
+      if (this.duo) {
+        // secondo giocatore: stessi tasti, colori più freddi, a destra
+        this.buttons.push(mk('shoot', 'TIRA', 0xc0306a, 1), mk('pass', 'PASSA', 0x1f9ac0, 1), mk('sprint', 'SCATTO', 0xb08a20, 1));
+        if (this.match.launch.config.specials !== false) this.buttons.push(mk('special', 'SUPER', 0xd03fa4, 1));
+      }
+    }
+    this.cronT = undefined;
+    if (load().settings.cronaca !== false) {
+      this.cronT = txt(this, 8, 0, '', 6, '#e8ecff', { backgroundColor: '#0d0a1abb', padding: { x: 4, y: 3 }, wordWrap: { width: 200 } })
+        .setOrigin(0, 0)
+        .setAlpha(0);
+      this.match.events.on('cronaca', this.showCronaca, this);
     }
     this.layout();
 
@@ -139,6 +163,7 @@ export class HudScene extends Phaser.Scene {
       this.scale.off('resize', this.layout, this);
       this.match.events.off('msg', this.showMsg, this);
       this.match.events.off('cutin', this.showCutIn, this);
+      this.match.events.off('cronaca', this.showCronaca, this);
       this.input.off('pointerdown', this.onDown, this);
       this.input.off('pointermove', this.onMove, this);
       this.input.off('pointerup', this.onUp, this);
@@ -156,7 +181,7 @@ export class HudScene extends Phaser.Scene {
     document.addEventListener('visibilitychange', onHide);
     this.events.once('shutdown', () => document.removeEventListener('visibilitychange', onHide));
 
-    if (!load().settings.tutorialSeen) this.showHelp();
+    if (!load().settings.tutorialSeen || this.duo) this.showHelp();
   }
 
   /** Radar dell'11 contro 11: il campo è più grande dello schermo, quindi un riquadro mostra tutti i giocatori e la palla. */
@@ -192,12 +217,20 @@ export class HudScene extends Phaser.Scene {
     const sim = this.match.sim;
     if (sim.phase === 'halftime' && !this.halftime) {
       this.match.ctrl.reset();
+      this.match.ctrl2.reset();
+      this.joy2.pointer = null;
       for (const b of this.buttons) b.pointer = null;
       this.joy.pointer = null;
       this.ctrlG.clear();
       this.help?.destroy();
       this.help = undefined;
-      this.halftime = new HalftimeUi(this, sim, () => sim.resumeSecondHalf());
+      if (this.duo) {
+        // in due: prima i cambi del G1, poi quelli del G2
+        this.halftime = new HalftimeUi(this, sim, () => {
+          this.halftime?.destroy();
+          this.halftime = new HalftimeUi(this, sim, () => sim.resumeSecondHalf(), { title: 'INTERVALLO · G2', team: 1 });
+        }, { title: 'INTERVALLO · G1', resume: 'TOCCA A G2' });
+      } else this.halftime = new HalftimeUi(this, sim, () => sim.resumeSecondHalf());
     } else if (sim.phase !== 'halftime' && this.halftime) {
       this.halftime.destroy();
       this.halftime = undefined;
@@ -215,6 +248,10 @@ export class HudScene extends Phaser.Scene {
     this.goalT?.setPosition(W / 2, H - 12);
     this.windT?.setPosition(46, 14);
     this.condT?.setPosition(8, this.windT ? 46 : 14);
+    if (this.cronT) {
+      const top = this.condT ? this.condT.y + 12 : this.windT ? 42 : 8;
+      this.cronT.setPosition(8, top).setWordWrapWidth(Math.max(120, W / 2 - 108));
+    }
     this.pauseBtn.c.setPosition(W - 22, 18);
     this.voteT?.setPosition(W - 42, 18);
     // pulsanti touch: arco in basso a destra
@@ -224,8 +261,16 @@ export class HudScene extends Phaser.Scene {
       sprint: [W - 110, H - 100, 21],
       special: [W - 46, H - 124, 22],
     };
+    // due giocatori: G1 joystick a sinistra e tasti al centro-sinistra, G2 a specchio
+    const duoPos: Record<string, [number, number, number]> = {
+      shoot: [W * 0.43, H - 48, 24],
+      pass: [W * 0.34, H - 30, 20],
+      sprint: [W * 0.33, H - 80, 17],
+      special: [W * 0.42, H - 98, 17],
+    };
     for (const b of this.buttons) {
-      const [x, y, r] = pos[b.id];
+      let [x, y, r] = this.duo ? duoPos[b.id] : pos[b.id];
+      if (this.duo && b.owner === 1) x = W - x;
       b.x = x;
       b.y = y;
       b.r = r;
@@ -246,28 +291,36 @@ export class HudScene extends Phaser.Scene {
     let bd = Infinity;
     for (const b of this.buttons) {
       const d = Math.hypot(p.x - b.x, p.y - b.y);
-      if (d < b.r * 1.55 && d < bd) {
+      if (d < b.r * (this.duo ? 1.35 : 1.55) && d < bd) {
         bd = d;
         best = b;
       }
     }
     if (best && best.pointer === null) {
       best.pointer = p.id;
-      this.setBtn(best.id, true);
+      this.setBtn(best.id, true, best.owner);
       return;
     }
-    if (p.x < W * 0.5 && this.joy.pointer === null && p.y > 40) {
-      this.joy.pointer = p.id;
-      this.joy.bx = Phaser.Math.Clamp(p.x, 46, W * 0.5);
-      this.joy.by = Phaser.Math.Clamp(p.y, 60, this.scale.height - 40);
-      this.joy.kx = p.x;
-      this.joy.ky = p.y;
-      this.updateJoy(p);
+    if (this.duo) {
+      // ognuno ha la sua levetta nel proprio quarto di schermo
+      if (p.x < W * 0.28 && this.joy.pointer === null && p.y > 40) this.grabJoy(this.joy, p, 46, W * 0.28);
+      else if (p.x > W * 0.72 && this.joy2.pointer === null && p.y > 40) this.grabJoy(this.joy2, p, W * 0.72, W - 46);
+      return;
     }
+    if (p.x < W * 0.5 && this.joy.pointer === null && p.y > 40) this.grabJoy(this.joy, p, 46, W * 0.5);
+  }
+
+  private grabJoy(j: HudScene['joy'], p: Phaser.Input.Pointer, minX: number, maxX: number) {
+    j.pointer = p.id;
+    j.bx = Phaser.Math.Clamp(p.x, minX, maxX);
+    j.by = Phaser.Math.Clamp(p.y, 60, this.scale.height - 40);
+    j.kx = p.x;
+    j.ky = p.y;
+    this.updateJoy(p);
   }
 
   private onMove(p: Phaser.Input.Pointer) {
-    if (p.id === this.joy.pointer) this.updateJoy(p);
+    if (p.id === this.joy.pointer || p.id === this.joy2.pointer) this.updateJoy(p);
   }
 
   private onUp(p: Phaser.Input.Pointer) {
@@ -276,34 +329,42 @@ export class HudScene extends Phaser.Scene {
       this.match.ctrl.tMx = 0;
       this.match.ctrl.tMy = 0;
     }
+    if (p.id === this.joy2.pointer) {
+      this.joy2.pointer = null;
+      this.match.ctrl2.tMx = 0;
+      this.match.ctrl2.tMy = 0;
+    }
     for (const b of this.buttons) {
       if (b.pointer === p.id) {
         b.pointer = null;
-        this.setBtn(b.id, false);
+        this.setBtn(b.id, false, b.owner);
       }
     }
   }
 
   private updateJoy(p: Phaser.Input.Pointer) {
+    const second = p.id === this.joy2.pointer;
+    const j = second ? this.joy2 : this.joy;
+    const c = second ? this.match.ctrl2 : this.match.ctrl;
     const R = 34;
-    let dx = p.x - this.joy.bx;
-    let dy = p.y - this.joy.by;
+    let dx = p.x - j.bx;
+    let dy = p.y - j.by;
     const d = Math.hypot(dx, dy);
     if (d > R) {
       // la base segue il dito
-      this.joy.bx += (dx / d) * (d - R);
-      this.joy.by += (dy / d) * (d - R);
-      dx = p.x - this.joy.bx;
-      dy = p.y - this.joy.by;
+      j.bx += (dx / d) * (d - R);
+      j.by += (dy / d) * (d - R);
+      dx = p.x - j.bx;
+      dy = p.y - j.by;
     }
-    this.joy.kx = p.x;
-    this.joy.ky = p.y;
-    this.match.ctrl.tMx = dx / R;
-    this.match.ctrl.tMy = dy / R;
+    j.kx = p.x;
+    j.ky = p.y;
+    c.tMx = dx / R;
+    c.tMy = dy / R;
   }
 
-  private setBtn(id: TouchButton['id'], v: boolean) {
-    const c = this.match.ctrl;
+  private setBtn(id: TouchButton['id'], v: boolean, owner: 0 | 1 = 0) {
+    const c = owner === 1 ? this.match.ctrl2 : this.match.ctrl;
     if (id === 'shoot') c.tShoot = v;
     if (id === 'pass') c.tPass = v;
     if (id === 'sprint') c.tSprint = v;
@@ -315,7 +376,6 @@ export class HudScene extends Phaser.Scene {
     const sim = this.match.sim;
     if (!sim) return;
     const W = this.scale.width;
-    const H = this.scale.height;
     const cfg = this.match.launch.config;
     const g = this.g;
     g.clear();
@@ -398,12 +458,24 @@ export class HudScene extends Phaser.Scene {
     const cg = this.ctrlG;
     cg.clear();
     if (this.touch && !this.pauseLayer && !this.halftime) {
+      this.drawControls(0);
+      if (this.duo) sim.asSecond(() => this.drawControls(1));
+    }
+  }
+
+  /** Tasti e levetta di un giocatore (il secondo si disegna dal suo punto di vista: `sim.asSecond`). */
+  private drawControls(owner: 0 | 1) {
+    const sim = this.match.sim;
+    const H = this.scale.height;
+    const W = this.scale.width;
+    const cg = this.ctrlG;
       const h = sim.human;
       const owns = !!h && sim.ball.owner === h;
       const volley = !owns && h ? sim.canVolley(h) : null;
       const teamHas = !!h && sim.teamHasBall(h.team);
       const rs = sim.phase === 'restart' && sim.restart?.placed && sim.restart.human ? sim.restart : null;
       for (const b of this.buttons) {
+        if (b.owner !== owner) continue;
         // nelle ripartenze servono solo TIRA e PASSA: gli altri si nascondono (non coprono l'angolo)
         const hide = !!rs && (b.id === 'sprint' || b.id === 'special');
         b.label.setVisible(!hide);
@@ -442,7 +514,7 @@ export class HudScene extends Phaser.Scene {
       }
       // anello di carica sul tasto PASSA (tieni premuto: filtrante, poi pallonetto)
       if (sim.passCharging && sim.passHold > 0.05) {
-        const pb = this.buttons.find((x) => x.id === 'pass');
+        const pb = this.buttons.find((x) => x.id === 'pass' && x.owner === owner);
         if (pb) {
           const held = sim.passHold;
           const c = Math.min(1, held / PASS_LOB_T);
@@ -455,7 +527,7 @@ export class HudScene extends Phaser.Scene {
       }
       // anello di carica sul tasto TIRA
       if (sim.charging) {
-        const sb = this.buttons[0];
+        const sb = this.buttons.find((x) => x.id === 'shoot' && x.owner === owner)!;
         const c = sim.charge;
         cg.lineStyle(4, c > 0.85 ? (sim.superBar[sim.humanTeam ?? 0] >= 1 ? 0xff3fa4 : 0xffd23f) : 0x5be37d, 1);
         cg.beginPath();
@@ -463,15 +535,16 @@ export class HudScene extends Phaser.Scene {
         cg.strokePath();
       }
       // joystick
-      const active = this.joy.pointer !== null;
-      const bx = active ? this.joy.bx : 70;
-      const by = active ? this.joy.by : H - 70;
-      cg.fillStyle(0xffffff, active ? 0.12 : 0.06).fillCircle(bx, by, 34);
-      cg.lineStyle(2, 0xffffff, active ? 0.5 : 0.22).strokeCircle(bx, by, 34);
-      const kx = active ? Phaser.Math.Clamp(this.joy.kx, bx - 34, bx + 34) : bx;
-      const ky = active ? Phaser.Math.Clamp(this.joy.ky, by - 34, by + 34) : by;
-      cg.fillStyle(0xffffff, active ? 0.55 : 0.2).fillCircle(kx, ky, 15);
-    }
+      const joy = owner === 1 ? this.joy2 : this.joy;
+      const tint = this.duo ? (owner === 1 ? 0x3fd0ff : 0xffd23f) : 0xffffff;
+      const active = joy.pointer !== null;
+      const bx = active ? joy.bx : owner === 1 ? W - 70 : 70;
+      const by = active ? joy.by : H - 70;
+      cg.fillStyle(tint, active ? 0.12 : 0.06).fillCircle(bx, by, 34);
+      cg.lineStyle(2, tint, active ? 0.5 : 0.22).strokeCircle(bx, by, 34);
+      const kx = active ? Phaser.Math.Clamp(joy.kx, bx - 34, bx + 34) : bx;
+      const ky = active ? Phaser.Math.Clamp(joy.ky, by - 34, by + 34) : by;
+      cg.fillStyle(tint, active ? 0.55 : 0.2).fillCircle(kx, ky, 15);
   }
 
   private showMsg(m: HudMessage) {
@@ -498,6 +571,20 @@ export class HudScene extends Phaser.Scene {
     this.tweens.add({ targets: c, scale: 1, duration: 320, ease: 'Back.easeOut' });
     this.tweens.add({ targets: c, angle: { from: -4, to: 4 }, duration: 260, yoyo: true, repeat: 3 });
     this.tweens.add({ targets: c, alpha: 0, y: y - 16, delay: m.ms ?? 1100, duration: 300, onComplete: () => c.destroy() });
+  }
+
+  /** Telecronaca scritta: una riga alla volta in alto a sinistra, che sparisce dopo qualche secondo. */
+  private showCronaca(l: { minute: number; text: string; team?: 0 | 1; key: boolean }) {
+    const t = this.cronT;
+    if (!t || this.match.replaying) return;
+    const cfg = this.match.launch.config;
+    t.setText(`${l.minute}' ${l.text}`).setColor(l.key ? '#ffffff' : '#c8cce4');
+    const col = l.team === undefined ? undefined : l.team === 0 ? cfg.home.colors.shirt : cfg.away.colors.shirt;
+    t.setStroke(col !== undefined ? '#' + col.toString(16).padStart(6, '0') : '#000000', 0);
+    this.tweens.killTweensOf(t);
+    t.setAlpha(0.95);
+    this.cronHide?.remove();
+    this.cronHide = this.time.delayedCall(l.key ? 4200 : 2800, () => this.tweens.add({ targets: t, alpha: 0, duration: 400 }));
   }
 
   /** Scritte di gioco (super tiri, supermosse, giocate, falli): piccole e semitrasparenti sotto il tabellone. */
@@ -588,7 +675,9 @@ export class HudScene extends Phaser.Scene {
     const g = this.add.graphics();
     panel(g, W / 2 - 170, H / 2 - 62, 340, 126, 0x1b1d2e, 0x2e3250, 0.94);
     c.add(g);
-    const lines = this.touch
+    const lines = this.duo
+      ? ['DUE GIOCATORI', '', 'G1 (freccia gialla): levetta e tasti a SINISTRA', 'G2 (freccia azzurra): levetta e tasti a DESTRA', 'TIRA: tieni premuto per caricare', 'PASSA: passaggio  ·  senza palla: CAMBIA', 'Tastiera: G1 WASD + F G R T  ·  G2 frecce + K L O U']
+      : this.touch
       ? ['COME SI GIOCA', '', 'Joystick a sinistra: muoviti', 'TIRA: tieni premuto per caricare', 'PASSA: passaggio (tienilo premuto: filtrante, poi pallonetto)', 'Senza palla: SCIVOLA (o SPALLA da vicino) e CAMBIA', 'SCATTO: corri più veloce', 'SUPER: supermossa a barra piena']
       : ['COME SI GIOCA', '', 'Frecce/WASD: muoviti', 'J o X: tira (tieni premuto)', 'K o Z: passa (tieni premuto: filtrante / pallonetto)', 'Senza palla J: scivolata', 'L o Shift: scatto  -  E o V: SUPERMOSSA  -  Esc: pausa'];
     lines.forEach((l, i) => c.add(txt(this, W / 2, H / 2 - 50 + i * 14, l, i === 0 ? 8 : 6, i === 0 ? '#ffd23f' : '#ffffff')));
@@ -607,6 +696,8 @@ export class HudScene extends Phaser.Scene {
       this.help = undefined;
       this.scene.pause('match');
       this.match.ctrl.reset();
+      this.match.ctrl2.reset();
+      this.joy2.pointer = null;
       for (const b of this.buttons) b.pointer = null;
       this.joy.pointer = null;
       const W = this.scale.width;
@@ -643,6 +734,21 @@ export class HudScene extends Phaser.Scene {
       }, { color: 0x2a7a5a, size: 6 });
       const b3 = button(this, W / 2, H / 2 + 96, 180, 26, this.match.launch.mode === 'quick' ? 'ESCI AL MENU' : 'ABBANDONA', () => this.quit(), { color: 0x8a3040 });
       c.add([b1.c, bs.c, bt.c, b3.c]);
+      // stanchezza attiva: cambi anche a partita in corso (stessa schermata dell'intervallo)
+      const sim = this.match.sim;
+      if (sim.cfg.fatigue && sim.humanTeam !== null && !sim.locked) {
+        const hurt = sim.teams[sim.humanTeam].some((p) => p.injured && !p.isGK);
+        const bc = button(this, W / 2 + 140, H / 2 - 48, 84, 26, `${this.duo ? 'G1 ' : ''}CAMBI ${sim.subsLeft[sim.humanTeam]}`, () => this.openSubs(0), {
+          color: hurt ? 0xc0402a : 0x2a5a4a,
+          size: 6,
+          badge: hurt ? 'INFORT.' : undefined,
+        });
+        c.add(bc.c);
+        if (this.duo) {
+          const hurt2 = sim.teams[1].some((p) => p.injured && !p.isGK);
+          c.add(button(this, W / 2 + 140, H / 2 - 12, 84, 26, `G2 CAMBI ${sim.subsLeft[1]}`, () => this.openSubs(1), { color: hurt2 ? 0xc0402a : 0x2a5a4a, size: 6, badge: hurt2 ? 'INFORT.' : undefined }).c);
+        }
+      }
       this.pauseLayer = c;
       this.ctrlG.clear();
     } else {
@@ -650,6 +756,17 @@ export class HudScene extends Phaser.Scene {
       this.pauseLayer = undefined;
       this.scene.resume('match');
     }
+  }
+
+  /** Cambi dalla pausa: la schermata dell'intervallo, con RIPRENDI al posto del secondo tempo. */
+  private openSubs(team: 0 | 1 = 0) {
+    const sim = this.match.sim;
+    this.pauseLayer?.setVisible(false);
+    const ui = new HalftimeUi(this, sim, () => {
+      ui.destroy();
+      this.pauseLayer?.setVisible(true);
+      this.togglePause(false);
+    }, { title: this.duo ? `CAMBI · G${team + 1}` : 'CAMBI', resume: 'RIPRENDI', anytime: true, team });
   }
 
   /** Accende o spegne le supermosse a partita in corso (per entrambe le squadre). */
@@ -671,7 +788,8 @@ export class HudScene extends Phaser.Scene {
     this.pauseLayer?.destroy();
     this.pauseLayer = undefined;
     const mode = MODES.find((m) => m.id === this.match.launch.mode);
-    if (mode && mode.id !== 'quick') backToScene(this, mode.scene);
+    if (this.match.launch.mode === 'sfida' || this.match.launch.mode === 'duo') backToScene(this, 'extra');
+    else if (mode && mode.id !== 'quick') backToScene(this, mode.scene);
     else backToMenu(this);
   }
 }

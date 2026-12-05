@@ -20,6 +20,7 @@ import { applyConquistaResult, CITIES, CQ_GOAL_TEXT } from '../modes/conquista';
 import { applySurvivalMatch, SURVIVAL_RULES } from '../modes/survival';
 import { applyWorldTourResult, WORLD_STAGES, WT_GOAL_TEXT } from '../modes/worldTour';
 import { sfx } from '../audio/sfx';
+import { applyStrana, STRANE } from '../modes/strana';
 import { music } from '../audio/music';
 
 interface ReportLine {
@@ -51,7 +52,8 @@ export class ResultScene extends Phaser.Scene {
   init(d: MatchOutcome) {
     this.data_ = d;
     const r = d.result;
-    if (d.launch.config.humanTeam === 0) {
+    const duo = d.launch.mode === 'duo';
+    if (d.launch.config.humanTeam === 0 && !duo) {
       save((s) => {
         s.record.played++;
         s.record.goalsFor += r.score[0];
@@ -74,7 +76,7 @@ export class ResultScene extends Phaser.Scene {
     }
     this.report = this.makeReport(d);
     // dopo il resoconto della modalità (le coppe vinte contano per i trofei)
-    if (d.launch.config.humanTeam === 0) this.rewards(d, r.penalties ? r.penalties[0] > r.penalties[1] : r.score[0] > r.score[1]);
+    if (d.launch.config.humanTeam === 0 && !duo) this.rewards(d, r.penalties ? r.penalties[0] > r.penalties[1] : r.score[0] > r.score[1]);
   }
 
   /** Monete, esperienza dei giocatori e rivalità. */
@@ -293,6 +295,25 @@ export class ResultScene extends Phaser.Scene {
         next: { label: 'CLUB', go: (s) => backToScene(s, 'manager') },
       };
     }
+    if (d.launch.mode === 'sfida') {
+      const sd = d.launch.modeData as { day?: string; rule?: string } | undefined;
+      const rule = STRANE.find((r) => r.id === sd?.rule);
+      const pa = d.result.penalties ? a * 100 + d.result.penalties[0] : a;
+      const pb = d.result.penalties ? b * 100 + d.result.penalties[1] : b;
+      const won = pa > pb;
+      let got = { coins: 0, first: false };
+      save((s) => {
+        s.strana = s.strana ?? { day: sd?.day ?? '', won: false, tries: 0, streak: 0, total: 0 };
+        got = applyStrana(s.strana, won, sd?.day);
+        if (got.coins) progressOf().coins += got.coins;
+      });
+      const st = load().strana!;
+      const lines: ReportLine[] = [{ text: `REGOLA: ${rule?.name ?? '?'}`, color: '#ff7ab8' }];
+      if (got.first) lines.push({ text: `Sfida del giorno vinta!  +${got.coins} monete`, color: '#5be37d' }, { text: `Serie: ${st.streak} giorn${st.streak === 1 ? 'o' : 'i'} di fila`, color: '#ffd23f' });
+      else if (won) lines.push({ text: 'Vinta di nuovo! Il premio era già tuo oggi.', color: '#5be37d' });
+      else lines.push({ text: 'Niente da fare... riprova, la regola resta fino a domani!', color: '#ff9a9a' });
+      return { title: won ? 'SFIDA VINTA!' : undefined, titleColor: '#ff7ab8', lines, retry: true, next: { label: 'SALA GIOCHI', go: (s) => backToScene(s, 'extra') } };
+    }
     if (d.launch.mode === 'missioni') {
       const m = MISSIONS.find((x) => x.id === md.mission);
       if (!m) return undefined;
@@ -475,6 +496,50 @@ export class ResultScene extends Phaser.Scene {
     }
     return undefined;
   }
+  /** Riquadro con la telecronaca scritta: momenti chiave, sfogliabili a pagine. */
+  private cronacaSheet(lines: NonNullable<MatchOutcome['cronaca']>): Phaser.GameObjects.Container {
+    const W = this.scale.width;
+    const cfg = this.data_.launch.config;
+    const c = this.add.container(0, 0).setDepth(8);
+    const g = this.add.graphics();
+    c.add(g);
+    panel(g, W / 2 - 170, 8, 340, 300, 0x14182a, 0x3fd0ff, 0.98);
+    c.add(txt(this, W / 2, 22, 'CRONACA DELLA PARTITA', 8, '#3fd0ff'));
+    const body = this.add.container(0, 0);
+    c.add(body);
+    const per = 11;
+    const pages = Math.max(1, Math.ceil(lines.length / per));
+    let page = 0;
+    const pageT = txt(this, W / 2, 292, '', 6, '#8a8fb0');
+    c.add(pageT);
+    const draw = () => {
+      body.removeAll(true);
+      let y = 40;
+      for (const l of lines.slice(page * per, page * per + per)) {
+        const col = l.team === undefined ? 0x8a8fb0 : l.team === 0 ? cfg.home.colors.shirt : cfg.away.colors.shirt;
+        const bar = this.add.rectangle(W / 2 - 160, y + 1, 3, 14, col).setOrigin(0, 0);
+        const m = txt(this, W / 2 - 152, y, `${l.minute}'`, 6, '#ffd23f').setOrigin(0, 0);
+        const t = txt(this, W / 2 - 126, y, l.text, 6, l.kind === 'goal' ? '#ffffff' : '#c8cce4', { wordWrap: { width: 280 } }).setOrigin(0, 0);
+        body.add([bar, m, t]);
+        y += Math.max(18, t.height + 6);
+        if (y > 276) break;
+      }
+      pageT.setText(pages > 1 ? `PAGINA ${page + 1}/${pages}` : '');
+    };
+    if (pages > 1) {
+      c.add(button(this, W / 2 - 120, 292, 40, 18, '<', () => {
+        page = (page - 1 + pages) % pages;
+        draw();
+      }, { size: 6 }).c);
+      c.add(button(this, W / 2 + 120, 292, 40, 18, '>', () => {
+        page = (page + 1) % pages;
+        draw();
+      }, { size: 6 }).c);
+    }
+    draw();
+    return c;
+  }
+
   create() {
     const W = this.scale.width;
     const H = this.scale.height;
@@ -486,9 +551,11 @@ export class ResultScene extends Phaser.Scene {
     // con i rigori conta chi ha vinto la serie
     const pa = result.penalties ? a * 100 + result.penalties[0] : a;
     const pb = result.penalties ? b * 100 + result.penalties[1] : b;
-    const title = rep?.title ?? (pa > pb ? 'VITTORIA!' : pa < pb ? 'SCONFITTA' : 'PAREGGIO');
-    const col = rep?.title ? rep.titleColor ?? '#ffffff' : pa > pb ? '#ffd23f' : pa < pb ? '#ff5a5a' : '#ffffff';
-    if (cfg.humanTeam === 0) {
+    const duo = launch.mode === 'duo';
+    const title = rep?.title ?? (duo ? (pa > pb ? 'VINCE G1!' : pa < pb ? 'VINCE G2!' : 'PAREGGIO') : pa > pb ? 'VITTORIA!' : pa < pb ? 'SCONFITTA' : 'PAREGGIO');
+    const col = rep?.title ? rep.titleColor ?? '#ffffff' : duo ? (pa < pb ? '#3fd0ff' : '#ffd23f') : pa > pb ? '#ffd23f' : pa < pb ? '#ff5a5a' : '#ffffff';
+    if (duo && pa !== pb) sfx.fanfare();
+    else if (cfg.humanTeam === 0) {
       if (pa > pb) sfx.fanfare();
       else if (pa < pb) sfx.sadJingle();
     }
@@ -585,16 +652,37 @@ export class ResultScene extends Phaser.Scene {
         pgb.setSelected(false);
         return;
       }
+      cron?.destroy();
+      cron = undefined;
       sheet = this.pagella(this.data_);
       pgb.setSelected(true);
     }, { size: 6, color: 0x8a3fd0 });
+
+    // telecronaca: i momenti chiave della partita, minuto per minuto
+    let cron: Phaser.GameObjects.Container | undefined;
+    const lines = this.data_.cronaca ?? [];
+    if (lines.length) {
+      const crb = button(this, 46, H - 64, 76, 22, 'CRONACA', () => {
+        sheet?.destroy();
+        sheet = undefined;
+        pgb.setSelected(false);
+        if (cron) {
+          cron.destroy();
+          cron = undefined;
+          crb.setSelected(false);
+          return;
+        }
+        cron = this.cronacaSheet(lines);
+        crb.setSelected(true);
+      }, { size: 6, color: 0x2f6fd0 });
+    }
 
     if (rep) {
       if (rep.retry) button(this, W / 2 - 80, H - 34, 140, 30, 'RIPROVA', () => startMatch(this, launch), { color: 0x3a3d55 });
       button(this, rep.retry ? W / 2 + 80 : W / 2, H - 34, 140, 30, rep.next.label, () => rep.next.go(this), { color: COLORS.good, textColor: '#1a1222' });
       return;
     }
-    if (launch.mode !== 'quick') {
+    if (launch.mode !== 'quick' && launch.mode !== 'duo') {
       // partita di una modalità già registrata (non dovrebbe succedere): si torna al menu
       button(this, W / 2, H - 34, 140, 30, 'MENU', () => backToMenu(this), { color: 0x3a3d55 });
       return;

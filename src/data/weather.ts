@@ -17,12 +17,15 @@ export function weatherAllowed(pitch: PitchId, w: Weather): boolean {
   if (pitch === 'vulcano' || pitch === 'spiaggia') return w !== 'neve';
   // sotto il tetto non piove e non nevica (ma il vento c'è già)
   if (pitch === 'tetto') return w === 'sereno' || w === 'nebbia' || w === 'vento';
+  // al chiuso e nello spazio niente meteo; nel deserto non piove e non nevica
+  if (pitch === 'palazzetto' || pitch === 'luna') return w === 'sereno';
+  if (pitch === 'deserto') return w === 'sereno' || w === 'vento' || w === 'nebbia';
   return true;
 }
 
 /** Campi sempre in notturna. */
 export function alwaysNight(pitch: PitchId): boolean {
-  return pitch === 'tetto';
+  return pitch === 'tetto' || pitch === 'luna' || pitch === 'palazzetto';
 }
 
 /** Fisica del campo modificata dal meteo. */
@@ -77,6 +80,8 @@ const ODDS: Partial<Record<PitchId, number[]>> = {
   molo: [36, 14, 14, 4, 24, 8],
   vulcano: [64, 8, 18, 0, 10, 0],
   fango: [34, 34, 10, 0, 6, 16],
+  deserto: [60, 0, 10, 0, 30, 0],
+  bolgia: [50, 22, 8, 4, 6, 10],
 };
 const DEFAULT_ODDS = [52, 18, 10, 6, 8, 6];
 

@@ -83,7 +83,11 @@ export type PitchId =
   | 'molo'
   | 'flipper'
   | 'fango'
-  | 'vulcano';
+  | 'vulcano'
+  | 'palazzetto'
+  | 'luna'
+  | 'deserto'
+  | 'bolgia';
 
 /** Ostacolo rotondo in campo (fontana, statua): la palla rimbalza, i giocatori ci girano intorno. */
 export interface Obstacle {
@@ -154,6 +158,10 @@ export interface PitchDef {
   waves?: boolean;
   /** Campo a gabbia: la palla non esce mai, rimbalza sulle sponde anche con le regole realistiche. */
   cage?: boolean;
+  /** Gravità del pallone (1 = normale; sulla Luna molto meno: i palloni alti volano lontano). */
+  gravity?: number;
+  /** Bolgia: il pubblico spinge chi è in svantaggio (più veloce, barra SUPER più rapida). */
+  crowdPush?: boolean;
 }
 
 export interface MatchConfig {
@@ -172,6 +180,8 @@ export interface MatchConfig {
   seed?: number;
   /** Squadra controllata dal giocatore umano (0 = casa, null = CPU contro CPU). */
   humanTeam: 0 | 1 | null;
+  /** Due giocatori sullo stesso telefono: il secondo guida la squadra ospite (humanTeam deve essere 0). */
+  twoPlayer?: boolean;
   /**
    * Controllo di un solo giocatore (indice nella squadra, es. 4 = attaccante):
    * niente cambi, i compagni sono della CPU e PASSA senza palla chiede il pallone.
@@ -181,6 +191,11 @@ export interface MatchConfig {
   halftime?: boolean;
   /** Falli, cartellini e infortuni. */
   fouls?: boolean;
+  /**
+   * Stanchezza per tutta la partita (anche senza intervallo): chi corre tanto rallenta,
+   * stanco e in scatto rischia lo stiramento, e i cambi si fanno anche dalla pausa.
+   */
+  fatigue?: boolean;
   /**
    * Regole realistiche: la palla esce dal campo (rimesse laterali, calci d'angolo, rinvii dal fondo,
    * tranne sui campi a gabbia), spallate, falli più vari con cartellini e punizioni battute a piacere.
@@ -225,6 +240,14 @@ export interface MatchMods {
   startWall?: number;
   /** Secondi iniziali di Turbo per la squadra umana. */
   startTurbo?: number;
+  /** Pallone gigante per tutta la partita (tiri potenti e rimbalzi alti). */
+  giantBall?: boolean;
+  /** Chi segna per primo vince: dopo il primo gol la partita finisce. */
+  suddenDeath?: boolean;
+  /** Punti in più per i gol speciali: da lontano, al volo (e rovesciata), col super tiro o una supermossa. */
+  goalBonus?: { long?: number; volley?: number; special?: number };
+  /** Negli ultimi N secondi ogni gol vale un punto in più. */
+  finalDouble?: number;
 }
 
 export interface MatchStats {

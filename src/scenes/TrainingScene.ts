@@ -105,21 +105,27 @@ export class TrainingScene extends Phaser.Scene {
     shadowTxt(this, W / 2, 22, 'ALLENAMENTO', 16, '#ffd23f').c.setDepth(11);
     const left = Math.max(0, TRAIN_SESSIONS - t.sessions);
     txt(this, W / 2, 44, left > 0 ? `Oggi ancora ${left} allenament${left === 1 ? 'o' : 'i'} che fanno crescere ${this.team.name}` : 'Oggi i giocatori sono stanchi: si gioca solo per il record', 6, left > 0 ? '#5be37d' : '#ff9a5a').setDepth(11);
-    const cw = Math.min(138, (W - 44) / 4 - 8);
+    // sei esercizi su due file da tre
+    const cols = 3;
+    const cw = Math.min(210, (W - 40) / cols - 8);
+    const ch = 132;
     DRILLS.forEach((d, i) => {
-      const x = W / 2 + (i - 1.5) * (cw + 8);
-      const y = 168;
+      const x = W / 2 + ((i % cols) - (cols - 1) / 2) * (cw + 8);
+      const y = 124 + Math.floor(i / cols) * (ch + 6);
       const g = this.add.graphics().setDepth(11);
-      panel(g, x - cw / 2, y - 100, cw, 200, 0x1b1d2e, 0x2e3250, 0.97);
-      txt(this, x, y - 84, d.name, 6, '#ffd23f', { wordWrap: { width: cw - 12 }, align: 'center' }).setDepth(12);
-      this.drillIcon(g, d, x, y - 36);
-      txt(this, x, y + 8, d.desc, 6, '#d8dcf0', { wordWrap: { width: cw - 12 }, align: 'center', lineSpacing: 3 }).setDepth(12);
+      panel(g, x - cw / 2, y - ch / 2, cw, ch, 0x1b1d2e, 0x2e3250, 0.97);
+      txt(this, x, y - ch / 2 + 12, d.name, 6, '#ffd23f', { wordWrap: { width: cw - 12 }, align: 'center' }).setDepth(12);
+      this.drillIcon(g, d, x - cw / 2 + 40, y - 8);
+      txt(this, x + 30, y - 22, d.desc, 6, '#d8dcf0', { wordWrap: { width: cw - 84 }, align: 'center', lineSpacing: 3 }).setDepth(12);
       const roles = d.roles.map((r) => ({ GK: 'portiere', DEF: 'difensori', MID: 'centrocampisti', FWD: 'attaccanti' })[r]).join(', ');
-      txt(this, x, y + 40, `Crescono: ${roles}`, 5, '#3fd0ff', { wordWrap: { width: cw - 12 }, align: 'center', lineSpacing: 3 }).setDepth(12);
-      txt(this, x, y + 62, `Record: ${t.best[d.id] ?? 0}`, 6, '#8a8fb0').setDepth(12);
-      button(this, x, y + 82, cw - 18, 22, 'VIA!', () => {
+      txt(this, x + 30, y + 12, `Crescono: ${roles}`, 5, '#3fd0ff', { wordWrap: { width: cw - 84 }, align: 'center', lineSpacing: 3 }).setDepth(12);
+      txt(this, x - cw / 2 + 40, y + 42, `Record ${t.best[d.id] ?? 0}`, 6, '#8a8fb0').setDepth(12);
+      button(this, x + 30, y + 42, Math.min(110, cw - 90), 20, 'VIA!', () => {
         sfx.select();
-        this.scene.restart({ drill: d.id });
+        if (d.id === 'slalom') {
+          this.scene.launch('slalom');
+          this.scene.stop();
+        } else this.scene.restart({ drill: d.id });
       }, { size: 6, color: COLORS.good, textColor: '#1a1222' }).c.setDepth(12);
     });
     button(this, 64, H - 22, 96, 26, 'MENU', () => backToMenu(this), { color: 0x3a3d55 }).c.setDepth(12);
@@ -127,7 +133,7 @@ export class TrainingScene extends Phaser.Scene {
 
   private drillIcon(g: Phaser.GameObjects.Graphics, d: DrillDef, x: number, y: number) {
     // porticina
-    g.fillStyle(0xf4f4f4).fillRect(x - 32, y - 22, 64, 4).fillRect(x - 32, y - 22, 4, 40).fillRect(x + 28, y - 22, 4, 40);
+    if (d.id !== 'slalom') g.fillStyle(0xf4f4f4).fillRect(x - 32, y - 22, 64, 4).fillRect(x - 32, y - 22, 4, 40).fillRect(x + 28, y - 22, 4, 40);
     if (d.id === 'bersagli') {
       for (const [r, c] of [[11, 0xe8443a], [7, 0xffffff], [3, 0xe8443a]] as const) g.fillStyle(c).fillCircle(x + 12, y - 4, r);
     } else if (d.id === 'punizioni') {
@@ -136,6 +142,18 @@ export class TrainingScene extends Phaser.Scene {
     } else if (d.id === 'portiere') {
       g.fillStyle(0xffd23f).fillRect(x - 18, y - 6, 24, 10);
       g.fillStyle(0xf3cba5).fillRect(x + 6, y - 6, 8, 8);
+    } else if (d.id === 'rigori') {
+      for (const [r, c] of [[9, 0xe8443a], [6, 0xffffff], [3, 0xe8443a]] as const) g.fillStyle(c).fillCircle(x - 14, y - 8, r);
+      g.fillStyle(0xffd23f).fillRect(x + 2, y, 20, 8);
+      g.fillStyle(0xf3cba5).fillRect(x + 18, y - 6, 6, 6);
+    } else if (d.id === 'slalom') {
+      // paletti a zig-zag e scia del pallone
+      for (let k = 0; k < 4; k++) {
+        const px = x - 20 + (k % 2) * 28;
+        const py = y + 14 - k * 12;
+        g.fillStyle(0xff8a2a).fillTriangle(px - 4, py + 4, px + 4, py + 4, px, py - 6);
+      }
+      g.lineStyle(2, 0xffd23f).beginPath().moveTo(x - 4, y + 20).lineTo(x + 18, y + 8).lineTo(x - 10, y - 4).lineTo(x + 18, y - 18).strokePath();
     } else {
       // cross curvo + pallone luminoso al volo
       g.lineStyle(2, 0x3fd0ff).beginPath().arc(x - 6, y + 18, 28, -2.5, -0.7).strokePath();
@@ -238,8 +256,8 @@ export class TrainingScene extends Phaser.Scene {
       this.ballShadow!.setPosition(this.cx, SPOT_Y + 4).setScale(3).setVisible(true);
     }
     this.keeper?.setPosition(this.cx, GROUND_Y + 2).setRotation(0).setOrigin(0.5, 22 / FRAME).setFrame(frameIndex('down', 'idle')).setFlipX(false);
-    if (d.id === 'bersagli') {
-      this.targets = targetsFor(this.n, () => this.rng.next());
+    if (d.id === 'bersagli' || d.id === 'rigori') {
+      this.targets = targetsFor(this.n + (d.id === 'rigori' ? 2 : 0), () => this.rng.next());
       this.drawTargets();
     }
     if (d.id === 'punizioni') {
@@ -405,6 +423,11 @@ export class TrainingScene extends Phaser.Scene {
       const gk = keeperOf(this.rival);
       this.dive = cpuDive(this.shot, 'normale', this.power, this.rng);
       this.outcome = resolveShot(this.shot, this.dive, cpuReach(gk, 'normale', this.power) * 0.85);
+    } else if (d.id === 'rigori') {
+      // il portiere sceglie un lato: i bersagli negli angoli sono più sicuri
+      const gk = keeperOf(this.rival);
+      this.dive = cpuDive(this.shot, 'normale', this.power, this.rng);
+      this.outcome = resolveShot(this.shot, this.dive, cpuReach(gk, 'normale', this.power));
     } else this.outcome = resolveShot(this.shot, null, 0);
   }
 
@@ -459,6 +482,7 @@ export class TrainingScene extends Phaser.Scene {
     if (d.id === 'portiere') {
       this.outcome = resolveShot(this.shot, this.dive, userReach(keeperOf(this.team), this.diveLate));
     }
+    if (d.id === 'rigori' && this.dive) this.animateDive(this.dive, 380);
   }
 
   private resolve() {
@@ -468,9 +492,9 @@ export class TrainingScene extends Phaser.Scene {
     let pts = 0;
     let label = '';
     let color = '#ffffff';
-    if (d.id === 'bersagli') {
+    if (d.id === 'bersagli' || d.id === 'rigori') {
       pts = this.outcome === 'gol' ? targetPoints(this.shot, this.targets) : 0;
-      label = pts === 5 ? 'CENTRO!' : pts === 3 ? 'BERSAGLIO!' : pts === 1 ? 'IN PORTA' : this.outcome === 'palo' ? 'PALO!' : 'FUORI!';
+      label = pts === 5 ? 'CENTRO!' : pts === 3 ? 'BERSAGLIO!' : pts === 1 ? 'IN PORTA' : this.outcome === 'parato' ? 'PARATA!' : this.outcome === 'palo' ? 'PALO!' : 'FUORI!';
       color = pts >= 3 ? '#ffd23f' : pts ? '#ffffff' : '#ff5a5a';
     } else if (d.id === 'punizioni') {
       if (this.blocked) label = 'BARRIERA!';

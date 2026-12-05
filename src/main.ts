@@ -22,13 +22,18 @@ import { EpicMatchScene } from './scenes/EpicMatchScene';
 import { SurvivalScene } from './scenes/SurvivalScene';
 import { DuelloScene } from './scenes/DuelloScene';
 import { WorldTourScene } from './scenes/WorldTourScene';
+import { ExtraScene } from './scenes/ExtraScene';
+import { SlalomScene } from './scenes/SlalomScene';
 import { CupScene } from './scenes/CupScene';
 import { loadCustom } from './data/custom';
+import { readSharedLink } from './ui/codiceSquadra';
 import { sfx } from './audio/sfx';
 import { commentary } from './audio/commentary';
 
 // file di personalizzazione (nomi, statistiche): prima di creare le scene
 loadCustom();
+// codice squadra arrivato da un link: lo apre il menu
+readSharedLink();
 
 export const GAME_H = 360;
 
@@ -55,7 +60,7 @@ const game = new Phaser.Game({
   },
   input: { activePointers: 4 },
   fps: { target: 60, min: 30 },
-  scene: [BootScene, MatchScene, HudScene, TitleScene, SetupScene, ResultScene, TournamentScene, new CupScene('coppa'), new CupScene('mondiale'), MissionsScene, SurvivalScene, DuelloScene, WorldTourScene, CareerScene, StoryScene, ConquistaScene, ManagerScene, PenaltyScene, AlbumScene, ClubScene, TrainingScene, LeggendaScene, EpicMatchScene, SettingsScene],
+  scene: [BootScene, MatchScene, HudScene, TitleScene, SetupScene, ResultScene, TournamentScene, new CupScene('coppa'), new CupScene('mondiale'), MissionsScene, SurvivalScene, DuelloScene, WorldTourScene, CareerScene, StoryScene, ConquistaScene, ManagerScene, PenaltyScene, AlbumScene, ClubScene, TrainingScene, LeggendaScene, EpicMatchScene, ExtraScene, SlalomScene, SettingsScene],
 });
 
 let resizeT: number | undefined;

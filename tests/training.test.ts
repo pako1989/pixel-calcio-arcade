@@ -41,3 +41,21 @@ describe('allenamento', () => {
     expect(t.best.portiere).toBe(12);
   });
 });
+
+describe('allenamento: rigori a bersaglio e slalom', () => {
+  it('ci sono i due esercizi nuovi e lo slalom ha un percorso giocabile', async () => {
+    const { DRILLS, slalomCourse, penaltyTargetPoints } = await import('../src/modes/training');
+    expect(DRILLS.map((d) => d.id)).toEqual(expect.arrayContaining(['rigori', 'slalom']));
+    let x = 0.3;
+    const c = slalomCourse(() => ((x = (x * 9301 + 49297) % 233280 / 233280), x));
+    expect(c.length).toBe(40);
+    for (let i = 1; i < c.length; i++) expect(c[i].y).toBeGreaterThan(c[i - 1].y + 100);
+    for (const g of c) {
+      expect(g.x - g.w / 2).toBeGreaterThan(0);
+      expect(g.x + g.w / 2).toBeLessThan(1.05);
+    }
+    expect(c.some((g) => g.defender)).toBe(true);
+    expect(penaltyTargetPoints({ u: 0, v: 0.5 }, [{ u: 0, v: 0.5, r: 0.2 }], false)).toBe(0);
+    expect(penaltyTargetPoints({ u: 0, v: 0.5 }, [{ u: 0, v: 0.5, r: 0.2 }], true)).toBe(5);
+  });
+});

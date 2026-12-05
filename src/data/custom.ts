@@ -948,6 +948,45 @@ export function importCustom(text: string, fileName = 'personalizzazione.json'):
   return res;
 }
 
+/** La squadra `id` com'è adesso (personalizzazioni comprese), nel formato del file. */
+export function exportTeam(id: string): object | undefined {
+  const all = exportTemplate() as { squadre: { id: string }[] };
+  return all.squadre.find((t) => t.id === id);
+}
+
+/**
+ * Aggiunge una sola squadra alla personalizzazione attiva (codice squadra di un amico):
+ * le altre modifiche restano. `team` è nel formato del file, con l'id della squadra da sostituire.
+ */
+export function importTeamPatch(team: object, label: string): ParseResult {
+  const res = parseCustomFile(JSON.stringify({ formato: FORMAT_ID, versione: FORMAT_VERSION, squadre: [team] }));
+  if (!res.ok || !res.diff) return res;
+  const base = currentDiff() ?? emptyDiff();
+  const merged: CustomDiff = { ...base, teams: { ...base.teams, ...res.diff.teams } };
+  const prev = current?.summary ?? { teams: 0, players: 0, leggenda: 0 };
+  const stored: StoredCustom = {
+    v: 1,
+    fileName: cleanText(label).slice(0, 60) || 'codice squadra',
+    at: new Date().toISOString(),
+    diff: merged,
+    summary: { teams: Object.keys(merged.teams).length, players: prev.players + (res.summary?.players ?? 0), leggenda: prev.leggenda },
+    warnings: res.warnings.length,
+  };
+  try {
+    activateCustom(merged);
+  } catch (e) {
+    activateCustom(current?.diff ?? null);
+    return { ok: false, errors: [`Non sono riuscito ad applicare la squadra: ${e instanceof Error ? e.message : e}`], warnings: res.warnings };
+  }
+  current = stored;
+  try {
+    storage()?.setItem(STORE_KEY, JSON.stringify(stored));
+  } catch {
+    res.warnings.push('Non riesco a salvare sul telefono: la squadra vale solo finché non chiudi il gioco.');
+  }
+  return res;
+}
+
 /** Rimuove il file: tornano i dati originali. */
 export function removeCustom() {
   current = null;

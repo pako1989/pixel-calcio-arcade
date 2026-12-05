@@ -32,6 +32,8 @@ export class SetupScene extends Phaser.Scene {
   private night: (typeof TIME_OPTS)[number] = 'giorno';
   /** Sfida ai rigori invece della partita. */
   private pens = false;
+  /** Due giocatori sullo stesso telefono. */
+  private duo = false;
 
   constructor() {
     super('setup');
@@ -39,6 +41,7 @@ export class SetupScene extends Phaser.Scene {
 
   init(d?: { mode?: string }) {
     this.pens = d?.mode === 'rigori';
+    this.duo = d?.mode === 'duo';
   }
 
   create() {
@@ -70,9 +73,9 @@ export class SetupScene extends Phaser.Scene {
     const t = TEAMS[idx];
     const g = this.add.graphics();
     panel(g, cx - 92, cy - 52, 184, 104, 0x1b1d2e, 0x2e3250, 0.92);
-    txt(this, cx, cy - 42, label, 6, label === 'TU' ? '#ffd23f' : '#ff9a9a');
+    txt(this, cx, cy - 42, label, 6, label === 'TU' || label === 'G1' ? '#ffd23f' : label === 'G2' ? '#3fd0ff' : '#ff9a9a');
     // maglia di anteprima: due giocatori
-    const shown: TeamDef = label === 'CPU' ? fixKits(TEAMS[this.home], t) : t;
+    const shown: TeamDef = label === 'CPU' || label === 'G2' ? fixKits(TEAMS[this.home], t) : t;
     for (let i = 0; i < 2; i++) {
       const key = `prev_${label}_${i}`;
       makePlayerSheet(this, key, shown, shown.players[i + 3]);
@@ -97,18 +100,18 @@ export class SetupScene extends Phaser.Scene {
     const W = this.scale.width;
     const H = this.scale.height;
     this.add.rectangle(0, 0, W, H, 0x0d0a1a, 0.78).setOrigin(0).setInteractive();
-    shadowTxt(this, W / 2, 18, this.pens ? 'SFIDA AI RIGORI' : 'PARTITA VELOCE', 16, this.pens ? '#ff7ab8' : '#ffd23f');
+    shadowTxt(this, W / 2, 18, this.pens ? 'SFIDA AI RIGORI' : this.duo ? 'DUE GIOCATORI' : 'PARTITA VELOCE', 16, this.pens ? '#ff7ab8' : this.duo ? '#3fd0ff' : '#ffd23f');
 
     const cy = this.pens ? 92 : 84;
     const gap = Math.min(110, W * 0.17);
-    this.teamCard(W / 2 - gap, cy, 'TU', this.home, (d) => {
+    this.teamCard(W / 2 - gap, cy, this.duo ? 'G1' : 'TU', this.home, (d) => {
       this.home = (this.home + d + TEAMS.length) % TEAMS.length;
       if (this.home === this.away) this.home = (this.home + d + TEAMS.length) % TEAMS.length;
       sfx.select();
       this.rebuild();
     });
     shadowTxt(this, W / 2, cy - 6, 'VS', 16, '#ffffff');
-    this.teamCard(W / 2 + gap, cy, 'CPU', this.away, (d) => {
+    this.teamCard(W / 2 + gap, cy, this.duo ? 'G2' : 'CPU', this.away, (d) => {
       this.away = (this.away + d + TEAMS.length) % TEAMS.length;
       if (this.home === this.away) this.away = (this.away + d + TEAMS.length) % TEAMS.length;
       sfx.select();
@@ -152,7 +155,8 @@ export class SetupScene extends Phaser.Scene {
         bs.push(b);
       });
     };
-    row(198, 'CPU', ['FACILE', 'NORMALE', 'DIFFICILE'], DIFFS.indexOf(this.diff), (i) => (this.diff = DIFFS[i]));
+    if (this.duo) txt(this, W / 2, 198, 'G1: levetta e tasti a SINISTRA  ·  G2: a DESTRA', 6, '#3fd0ff');
+    else row(198, 'CPU', ['FACILE', 'NORMALE', 'DIFFICILE'], DIFFS.indexOf(this.diff), (i) => (this.diff = DIFFS[i]));
     row(220, 'DURATA', DURS.map((d) => `${Math.floor(d / 60)}:${String(d % 60).padStart(2, '0')}`), DURS.indexOf(this.dur), (i) => (this.dur = DURS[i]));
     row(242, 'POWER-UP', ['SÌ', 'NO'], this.pu ? 0 : 1, (i) => (this.pu = i === 0));
     // 5 contro 5 (3 moduli) oppure 11 contro 11 (3 moduli): è la stessa riga, i primi tre sono il 5v5
@@ -233,8 +237,9 @@ export class SetupScene extends Phaser.Scene {
     if (!weatherAllowed(pitch.id, weather)) weather = 'sereno';
     const night = alwaysNight(pitch.id) || (this.night === 'caso' ? Math.random() < 0.4 : this.night === 'notte');
     const launch: MatchLaunch = {
-      mode: 'quick',
+      mode: this.duo ? 'duo' : 'quick',
       config: {
+        twoPlayer: this.duo || undefined,
         home,
         away,
         pitch,

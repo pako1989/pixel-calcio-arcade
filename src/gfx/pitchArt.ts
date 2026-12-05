@@ -36,6 +36,10 @@ export const THEMES: Record<PitchId, Theme> = {
   flipper: { a: 0x1d1a38, b: 0x242046, line: 0x39e6ff, apron: 0x151228, board: 0x2a2252, boardHi: 0xff3fa4, around: 0x100d20, post: 0xffd23f, net: 'rgba(57,230,255,0.55)', crowd: 0.55, night: true },
   fango: { a: 0x4c6e32, b: 0x44642c, line: 0xe6e0cc, apron: 0x564028, board: 0x5a3e24, boardHi: 0x7a5634, around: 0x3c4d2a, post: 0xe8e0d0, net: 'rgba(235,225,205,0.5)', crowd: 0.25, night: false },
   vulcano: { a: 0x3b2a2e, b: 0x453136, line: 0xff9b42, apron: 0x281c1f, board: 0x24191c, boardHi: 0xff5a1e, around: 0x1e1316, post: 0xffd28a, net: 'rgba(255,150,80,0.55)', crowd: 0.3, night: true },
+  palazzetto: { a: 0xc8925a, b: 0xbd8650, line: 0xf4f4f4, apron: 0x2f5a9a, board: 0x1d2a44, boardHi: 0xffb020, around: 0x232a3a, post: 0xf4f4f4, net: 'rgba(255,255,255,0.6)', crowd: 0.7, night: true },
+  luna: { a: 0x9a9eaa, b: 0x8f93a0, line: 0x7af0ff, apron: 0x6a6e7a, board: 0x3a3e4e, boardHi: 0x7af0ff, around: 0x05060f, post: 0xe8f4ff, net: 'rgba(122,240,255,0.5)', crowd: 0.12, night: true },
+  deserto: { a: 0xe6c27e, b: 0xdcb672, line: 0xffffff, apron: 0xcfa862, board: 0x9a6a3a, boardHi: 0xc08a52, around: 0xe8c888, post: 0xf8f0dc, net: 'rgba(255,255,255,0.6)', crowd: 0.25, night: false },
+  bolgia: { a: 0x2f8a34, b: 0x3a9a3c, line: 0xffffff, apron: 0x26702a, board: 0x2a0e14, boardHi: 0xd8303a, around: 0x1a1620, post: 0xf4f4f4, net: 'rgba(255,255,255,0.55)', crowd: 1, night: false },
 };
 
 function ctx2d(w: number, h: number) {
@@ -226,6 +230,55 @@ export function drawPitch(scene: Phaser.Scene, p: PitchDef, key: string) {
       fill(ctx, 0x8f6b45, ox + m.x - m.rx * 0.45, oy + m.y - m.ry * 0.35, m.rx * 0.35, 2, 0.6);
       fill(ctx, 0x3b2715, ox + m.x + m.rx * 0.15, oy + m.y + m.ry * 0.2, m.rx * 0.25, 2, 0.7);
     }
+  } else if (p.id === 'palazzetto') {
+    // parquet a listoni sfalsati, area dei portieri colorata
+    for (let y = 0; y < H; y += 8) {
+      let x = -((y / 8) % 3) * 22;
+      while (x < W) {
+        const len = rng.range(50, 90);
+        const c = rng.pick([th.a, th.b, shade(th.a, 1.06), shade(th.b, 0.95)]);
+        const x0 = Math.max(0, x);
+        fill(ctx, c, ox + x0, oy + y, Math.min(len, W - x0), 7);
+        fill(ctx, shade(c, 0.78), ox + x0, oy + y + 7, Math.min(len, W - x0), 1);
+        x += len;
+      }
+    }
+    for (const gx of [0, W - 70]) fill(ctx, 0x2f5a9a, ox + gx, oy + H / 2 - 90, 70, 180, 0.45);
+    fill(ctx, 0xff8a2a, ox + W / 2 - 40, oy + H / 2 - 40, 80, 80, 0.12);
+  } else if (p.id === 'luna') {
+    fill(ctx, th.a, ox, oy, W, H);
+    noise(ctx, rng, ox, oy, W, H, [th.b, shade(th.a, 1.1), shade(th.a, 0.85)], 0.2);
+    // crateri con bordo chiaro e fondo in ombra
+    for (let i = 0; i < 22; i++) {
+      const cx = rng.range(20, W - 20);
+      const cy = rng.range(20, H - 20);
+      const r = rng.range(5, 20);
+      for (let dy = -r; dy <= r; dy++) {
+        const w = Math.sqrt(Math.max(0, r * r - dy * dy));
+        fill(ctx, shade(th.a, 0.78), ox + cx - w, oy + cy + dy, w * 2, 1, 0.8);
+      }
+      fill(ctx, shade(th.a, 1.25), ox + cx - r * 0.7, oy + cy - r, r * 1.4, 2, 0.7);
+      fill(ctx, shade(th.a, 0.6), ox + cx - r * 0.5, oy + cy + r * 0.4, r, 2, 0.6);
+    }
+    // impronte degli astronauti
+    for (let i = 0; i < 30; i++) fill(ctx, shade(th.a, 0.7), ox + rng.range(10, W - 10), oy + rng.range(10, H - 10), 3, 2, 0.6);
+  } else if (p.id === 'deserto') {
+    fill(ctx, th.a, ox, oy, W, H);
+    // increspature della sabbia
+    for (let y = 6; y < H; y += 9) {
+      const ph = rng.range(0, 6);
+      for (let x = 0; x < W; x += 2) fill(ctx, shade(th.a, 0.9), ox + x, oy + y + Math.round(Math.sin(x / 14 + ph) * 2), 2, 1, 0.7);
+    }
+    noise(ctx, rng, ox, oy, W, H, [shade(th.a, 1.06), shade(th.b, 0.94)], 0.14);
+    // dune morbide: chiare in cima, ombra sul lato in basso
+    for (const m of p.mud ?? []) {
+      for (let dy = -m.ry; dy <= m.ry; dy++) {
+        const w = Math.sqrt(Math.max(0, 1 - (dy / m.ry) ** 2)) * m.rx;
+        const k = (dy + m.ry) / (2 * m.ry);
+        fill(ctx, k < 0.55 ? 0xf6dca0 : 0xc89a58, ox + m.x - w, oy + m.y + dy, w * 2, 1, 0.85);
+      }
+      for (let k = 0; k < 4; k++) fill(ctx, 0xfff0c8, ox + m.x - m.rx * 0.5 + k * 9, oy + m.y - m.ry * 0.55 + k, 6, 1, 0.8);
+    }
   } else if (p.id === 'vulcano') {
     fill(ctx, th.a, ox, oy, W, H);
     noise(ctx, rng, ox, oy, W, H, [th.b, 0x2c1d20, 0x56393c, 0xff6a1a], 0.12);
@@ -413,8 +466,14 @@ function drawBoards(ctx: CanvasRenderingContext2D, p: PitchDef, th: Theme, rng: 
       fill(ctx, 0x332226, ox + x, oy - h, 12, h);
     }
     fill(ctx, 0xff5a1e, ox - 6, oy - 3, W + 12, 2, 0.8);
-  } else if (p.id === 'spiaggia') {
+  } else if (p.id === 'spiaggia' || p.id === 'deserto') {
     for (let x = -6; x < W + 6; x += 12) fill(ctx, shade(th.board, 0.8), ox + x, oy - bh, 1, bh);
+  } else if (p.id === 'luna') {
+    fill(ctx, 0x7af0ff, ox - 6, oy - 4, W + 12, 1);
+    for (let x = 0; x < W; x += 40) {
+      fill(ctx, 0x4a4e5e, ox + x, oy - bh + 2, 30, bh - 6);
+      fill(ctx, x % 80 === 0 ? 0xff5a5a : 0x5be37d, ox + x + 2, oy - bh + 4, 3, 3);
+    }
   } else {
     const pw = 120;
     let i = 0;
@@ -701,6 +760,67 @@ function drawSurroundings(ctx: CanvasRenderingContext2D, p: PitchDef, _th: Theme
       }
       break;
     }
+    case 'palazzetto': {
+      // tribune al chiuso con seggiolini blu e travi del tetto
+      for (let y = 0; y < M - 16; y += 5) fill(ctx, y % 10 === 0 ? 0x24407a : 0x2c4a88, 0, y, W, 5);
+      for (let y = M + p.height + 10; y < H; y += 5) fill(ctx, y % 10 === 0 ? 0x24407a : 0x2c4a88, 0, y, W, 5);
+      for (let x = 0; x < W; x += 60) fill(ctx, 0x151a28, x, 0, 4, 10);
+      pixelText(ctx, 'PALAZZETTO', W / 2, 4, 0xffb020, 10);
+      break;
+    }
+    case 'luna': {
+      // cielo nero stellato, la Terra e le cupole della base
+      for (let i = 0; i < 260; i++) fill(ctx, rng.pick([0xffffff, 0xbfe6ff, 0xfff0c0]), rng.range(0, W), rng.range(0, H), 1, 1, rng.range(0.4, 1));
+      const ex = W - 70;
+      const ey = 40;
+      for (let dy = -22; dy <= 22; dy++) {
+        const w = Math.sqrt(22 * 22 - dy * dy);
+        fill(ctx, 0x2f74c8, ex - w, ey + dy, w * 2, 1);
+      }
+      for (let i = 0; i < 9; i++) fill(ctx, 0x5be37d, ex - 14 + rng.range(0, 22), ey - 12 + rng.range(0, 20), rng.range(4, 9), 3);
+      fill(ctx, 0xffffff, ex - 10, ey - 18, 14, 2, 0.7);
+      for (const dx of [60, 140, 220]) {
+        for (let dy = -14; dy <= 0; dy++) {
+          const w = Math.sqrt(14 * 14 - dy * dy);
+          fill(ctx, 0xc8d0dc, dx - w, H - 30 + dy, w * 2, 1);
+        }
+        fill(ctx, 0x7af0ff, dx - 3, H - 38, 6, 3, 0.8);
+      }
+      fill(ctx, 0x8a8e9a, W - 150, H - 70, 3, 40);
+      fill(ctx, 0xc8d0dc, W - 160, H - 74, 24, 6);
+      break;
+    }
+    case 'deserto': {
+      // dune all'orizzonte, palme e laghetto dell'oasi
+      for (let y = 0; y < M - 24; y++) fill(ctx, mix(0xf0c888, 0xe0b070, y / (M - 24)), 0, y, W, 1);
+      for (let x = 0; x < W; x += 2) {
+        const h = 14 + Math.round(Math.sin(x / 40) * 8 + Math.sin(x / 17) * 3);
+        fill(ctx, 0xd4a462, x, M - 30 - h, 2, h);
+      }
+      fill(ctx, 0x3aa0c8, 30, H - 50, 90, 18);
+      fill(ctx, 0x8ad0f0, 40, H - 47, 40, 2);
+      for (const tx of [24, 120, W - 90, W - 40]) {
+        fill(ctx, 0x7a5232, tx + 4, H - 70, 3, 26);
+        fill(ctx, 0x3e7834, tx - 6, H - 74, 22, 5);
+        fill(ctx, 0x2b5a28, tx - 2, H - 78, 14, 5);
+      }
+      break;
+    }
+    case 'bolgia': {
+      // curva infuocata: gradoni scuri, striscioni e fumogeni rossi
+      for (let y = 0; y < M - 16; y += 5) fill(ctx, y % 10 === 0 ? 0x2a1a24 : 0x34202c, 0, y, W, 5);
+      for (let y = M + p.height + 10; y < H; y += 5) fill(ctx, y % 10 === 0 ? 0x2a1a24 : 0x34202c, 0, y, W, 5);
+      for (let x = 0; x < M - 30; x += 5) {
+        fill(ctx, x % 10 === 0 ? 0x2a1a24 : 0x34202c, x, M - 16, 5, p.height + 26);
+        fill(ctx, x % 10 === 0 ? 0x2a1a24 : 0x34202c, W - x - 5, M - 16, 5, p.height + 26);
+      }
+      for (let i = 0; i < 10; i++) {
+        const fx = rng.range(20, W - 20);
+        const fy = rng.chance(0.5) ? rng.range(6, M - 30) : M + p.height + rng.range(16, M - 20);
+        for (let k = 0; k < 6; k++) fill(ctx, rng.pick([0xff3a2a, 0xff7a3a, 0xd8303a]), fx + rng.range(-6, 6), fy - k * 3, 6, 4, 0.35);
+      }
+      break;
+    }
     case 'vulcano': {
       // crateri di lava fusa attorno al campo
       for (let y = 0; y < M - 24; y++) fill(ctx, mix(0x140b0e, 0x3a1814, y / (M - 24)), 0, y, W, 1);
@@ -822,6 +942,17 @@ export function drawCrowd(scene: Phaser.Scene, p: PitchDef, homeColor: number, a
     areas.push([50, M + p.height + 14, W - 100, 12]);
   } else if (p.id === 'vulcano') {
     areas.push([50, M - 38, W - 100, 10]);
+  } else if (p.id === 'palazzetto' || p.id === 'bolgia') {
+    areas.push([0, 12, W, M - 32]);
+    areas.push([0, M + p.height + 14, W, M - 18]);
+    if (p.id === 'bolgia') {
+      areas.push([4, M - 10, M - 40, p.height + 12]);
+      areas.push([W - M + 36, M - 10, M - 40, p.height + 12]);
+    }
+  } else if (p.id === 'luna') {
+    areas.push([300, M + p.height + 20, 120, 8]);
+  } else if (p.id === 'deserto') {
+    areas.push([160, M + p.height + 18, W - 320, 12]);
   } else {
     areas.push([20, M - 48, W - 40, 6]);
     areas.push([30, M + p.height + 14, W - 60, 12]);
@@ -849,8 +980,8 @@ export function drawCrowd(scene: Phaser.Scene, p: PitchDef, homeColor: number, a
       }
     }
   }
-  // bandiere/striscioni nello stadio
-  if (p.id === 'stadio') {
+  // bandiere/striscioni nello stadio (e nella bolgia, il doppio)
+  if (p.id === 'stadio' || p.id === 'bolgia') {
     for (let i = 0; i < 6; i++) {
       const x = 60 + i * (W - 120) / 5;
       const c = i % 2 ? homeColor : awayColor;

@@ -8,7 +8,7 @@ import { addXp, type LevelUp, type ProgressSave } from './progress';
  * del ruolo allenato (le prime sessioni di ogni giorno).
  */
 
-export type DrillId = 'bersagli' | 'punizioni' | 'portiere' | 'volo';
+export type DrillId = 'bersagli' | 'punizioni' | 'portiere' | 'volo' | 'rigori' | 'slalom';
 
 export interface DrillDef {
   id: DrillId;
@@ -27,7 +27,45 @@ export const DRILLS: DrillDef[] = [
   { id: 'punizioni', name: 'PUNIZIONI', desc: 'Scavalca la barriera, usa l\'effetto', shots: 6, roles: ['FWD', 'MID', 'DEF'], xpPer: 3 },
   { id: 'portiere', name: 'RIFLESSI DEL PORTIERE', desc: 'Tuffati e para i tiri', shots: 10, roles: ['GK'], xpPer: 4 },
   { id: 'volo', name: 'TIRO AL VOLO', desc: 'Colpisci il cross al volo o in rovesciata', shots: 8, roles: ['FWD', 'MID'], xpPer: 3 },
+  { id: 'rigori', name: 'RIGORI A BERSAGLIO', desc: 'Bersagli in porta, ma c\'è il portiere', shots: 8, roles: ['FWD', 'MID'], xpPer: 3 },
+  { id: 'slalom', name: 'SLALOM', desc: 'Palla al piede tra porte e difensori', shots: 1, roles: ['FWD', 'MID', 'DEF'], xpPer: 1 },
 ];
+
+/** Punti di un rigore a bersaglio: come il tiro al bersaglio, ma solo se il portiere non para. */
+export function penaltyTargetPoints(ball: GoalPoint, targets: Target[], goal: boolean): number {
+  return goal ? targetPoints(ball, targets) : 0;
+}
+
+/** Slalom: una porticina (paletti) attraversata vale 3, un difensore saltato 2, un paletto toccato -2. */
+export const SLALOM_GATE = 3;
+export const SLALOM_DODGE = 2;
+export const SLALOM_HIT = -2;
+/** Durata dello slalom in secondi. */
+export const SLALOM_TIME = 35;
+
+export interface SlalomGate {
+  /** Distanza dall'inizio (px) e centro orizzontale (0..1 della larghezza del corridoio). */
+  y: number;
+  x: number;
+  /** Larghezza della porticina (0..1). */
+  w: number;
+  /** Difensore che scivola invece di una porticina. */
+  defender?: boolean;
+}
+
+/** Percorso dello slalom: porticine sempre più strette e qualche difensore che scivola. */
+export function slalomCourse(rnd: () => number, n = 40): SlalomGate[] {
+  const out: SlalomGate[] = [];
+  let y = 220;
+  let x = 0.5;
+  for (let i = 0; i < n; i++) {
+    x = Math.min(0.82, Math.max(0.18, x + (rnd() - 0.5) * 0.7));
+    const defender = i > 3 && rnd() < 0.28;
+    out.push({ y, x, w: Math.max(0.16, 0.3 - i * 0.004), defender });
+    y += 150 + rnd() * 50;
+  }
+  return out;
+}
 
 /** Sessioni al giorno che danno esperienza (le altre servono per il record). */
 export const TRAIN_SESSIONS = 3;
