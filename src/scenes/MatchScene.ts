@@ -6,7 +6,7 @@ import { chooseHumanPassTarget } from '../sim/ai';
 import { restartLanding } from '../sim/restarts';
 import { drawCrowd, drawGoals, drawObstacle, drawPitch, MARGIN, THEMES, Z_SCALE, BAR_H } from '../gfx/pitchArt';
 import { GOAL_DEPTH, PASS_LOB_T, PASS_THROUGH_T } from '../sim/match';
-import { FRAME, frameIndex, makePlayerSheet, type Dir, type Pose } from '../gfx/sprites';
+import { FRAME, frameIndex, makePlayerSheet, runPose, type Dir, type Pose } from '../gfx/sprites';
 import { sfx } from '../audio/sfx';
 import { music } from '../audio/music';
 import { commentary } from '../audio/commentary';
@@ -1630,13 +1630,15 @@ export class MatchScene extends Phaser.Scene {
           rot = p.vy < 0 || p.facing < 0 ? -Math.PI / 2 : Math.PI / 2;
           break;
         case 'kick':
-          pose = 'kick';
+          // contatto con la palla, poi la gamba sale nel seguito del tiro
+          pose = p.stateT < 0.07 ? 'kick' : 'follow';
           break;
         case 'volley': {
           pose = 'kick';
           d = 'side';
           f = Math.cos(p.facing) < 0;
           const k = Math.min(1, p.stateT / 0.34);
+          if (k > 0.55) pose = 'follow';
           yOff = -Math.sin(k * Math.PI) * 9;
           rot = (f ? 1 : -1) * Math.sin(k * Math.PI) * 0.28;
           break;
@@ -1646,12 +1648,14 @@ export class MatchScene extends Phaser.Scene {
           d = 'side';
           f = Math.cos(p.facing) < 0;
           const k = Math.min(1, p.stateT / 0.52);
+          if (k > 0.5) pose = 'follow';
           yOff = -Math.sin(k * Math.PI) * 14;
           rot = (f ? 1 : -1) * (-Math.PI * 0.65 - k * Math.PI * 1.15);
           break;
         }
         case 'celebrate':
-          pose = 'celebrate';
+          // pugni su e giù a tempo con i saltelli
+          pose = Math.sin(t * 9 + p.id) > 0 ? 'celebrate' : 'celebrate1';
           d = 'down';
           f = false;
           yOff = -Math.abs(Math.sin(t * 9 + p.id)) * 5;
@@ -1669,7 +1673,7 @@ export class MatchScene extends Phaser.Scene {
               f = Math.cos(p.facing) < 0;
               yOff = 0;
             } else if (c === 'aeroplano') {
-              pose = speed > 20 ? (`run${Math.floor(p.runPhase) % 4}` as Pose) : 'celebrate';
+              pose = speed > 20 ? runPose(p.runPhase * 1.5) : 'celebrate';
               d = 'side';
               f = p.vx < 0;
               yOff = 0;
@@ -1682,7 +1686,7 @@ export class MatchScene extends Phaser.Scene {
             break;
           }
           if (speed > 30) {
-            pose = (`run${Math.floor(p.runPhase) % 4}` as Pose);
+            pose = runPose(p.runPhase * 1.5);
             d = dir;
             f = flip;
             yOff = 0;
@@ -1693,8 +1697,14 @@ export class MatchScene extends Phaser.Scene {
           d = 'down';
           f = false;
           break;
-        default:
-          if (speed > 14) pose = `run${Math.floor(p.runPhase) % 4}` as Pose;
+        default: {
+          const charging = (p === sim.human && sim.charging) || (!!sim.second && p === sim.human2 && sim.second.charging);
+          if (charging && sim.ball.owner === p) pose = 'windup';
+          else if (speed > 14) pose = runPose(p.runPhase * 1.5);
+          else if (p.isGK && Math.hypot(sim.ball.x - p.x, sim.ball.y - p.y) < 170) pose = 'ready';
+          // respiro: ognuno col suo ritmo, così la squadra ferma non si muove all'unisono
+          else pose = Math.floor(t * 1.4 + p.id * 0.37) % 2 ? 'idle1' : 'idle';
+        }
       }
       spr.setFrame(frameIndex(d, pose));
       spr.setFlipX(f);

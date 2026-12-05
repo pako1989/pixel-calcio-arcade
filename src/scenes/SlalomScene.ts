@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
 import type { TeamDef } from '../sim/types';
-import { frameIndex, makePlayerSheet, FRAME } from '../gfx/sprites';
+import { frameIndex, makePlayerSheet, FRAME, runPose } from '../gfx/sprites';
 import { button, COLORS, panel, shadowTxt, txt } from '../ui/ui';
 import { sfx } from '../audio/sfx';
 import { Rng } from '../sim/math';
@@ -222,7 +222,7 @@ export class SlalomScene extends Phaser.Scene {
         const dx = from + (cx - from) * k;
         let s = this.defs[di];
         if (!s) s = this.defs[di] = this.add.sprite(0, 0, 'sl_def', 0).setScale(2.4).setOrigin(0.5, 22 / FRAME).setDepth(4);
-        s.setVisible(true).setPosition(dx, sy).setFlipX(from < cx).setFrame(frameIndex('side', k > 0.6 ? 'slide' : `run${Math.floor(this.time.now / 90) % 4}` as 'run0'));
+        s.setVisible(true).setPosition(dx, sy).setFlipX(from < cx).setFrame(frameIndex('side', k > 0.6 ? 'slide' : runPose(this.time.now / 60)));
         di++;
       } else {
         const half = (gt.w / 2) * w;
@@ -237,7 +237,7 @@ export class SlalomScene extends Phaser.Scene {
     for (let i = di; i < this.defs.length; i++) this.defs[i].setVisible(false);
     // giocatore e palla
     const x = x0 + this.playerXpx();
-    const run = this.started && !this.done ? `run${Math.floor(this.dist / 14) % 4}` : 'idle';
+    const run = this.started && !this.done ? runPose(this.dist / 9) : 'idle';
     this.player.setPosition(x, this.playerY).setFrame(frameIndex('up', run as 'run0')).setAlpha(this.stumble > 0 && Math.floor(this.time.now / 80) % 2 ? 0.5 : 1);
     const bob = Math.sin(this.dist / 9) * 3;
     this.ball.setPosition(x + 4 + (this.want - this.px) * 30, this.playerY - 6 - Math.abs(bob) * 0.6).setFrame(Math.floor(this.dist / 8) % 4);

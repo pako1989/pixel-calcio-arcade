@@ -9,8 +9,43 @@ import { SHOE, lookSkin, lookHair } from './palette';
 export const FRAME = 24;
 export type Dir = 'down' | 'up' | 'side';
 export const DIRS: Dir[] = ['down', 'up', 'side'];
-export const POSES = ['idle', 'run0', 'run1', 'run2', 'run3', 'kick', 'slide', 'celebrate', 'sad', 'dive'] as const;
+export const POSES = [
+  'idle', 'idle1',
+  'run0', 'run1', 'run2', 'run3', 'run4', 'run5',
+  'windup', 'kick', 'follow',
+  'slide', 'celebrate', 'celebrate1', 'sad', 'dive', 'ready',
+] as const;
 export type Pose = (typeof POSES)[number];
+
+/** Fotogrammi della corsa: 6, letti in ciclo. */
+export const RUN_FRAMES = 6;
+/** Fotogramma di corsa per una fase continua (1 unità = 1 fotogramma). */
+export function runPose(phase: number): Pose {
+  const i = ((Math.floor(phase) % RUN_FRAMES) + RUN_FRAMES) % RUN_FRAMES;
+  return `run${i}` as Pose;
+}
+
+/**
+ * Corsa di profilo: [x gamba vicina, alzata, x gamba lontana, alzata, sobbalzo, braccio].
+ * Ciclo contatto, appoggio, passaggio per ogni gamba: le due metà sono speculari.
+ */
+const RUN_SIDE: [number, number, number, number, number, number][] = [
+  [13, 1, 7, 0, 0, -2],
+  [12, 0, 8, 1, 1, -1],
+  [10, 0, 11, 2, 0, 0],
+  [7, 0, 13, 1, 0, 2],
+  [8, 1, 12, 0, 1, 1],
+  [11, 2, 10, 0, 0, 0],
+];
+/** Corsa di fronte/schiena: [alzata sinistra, alzata destra, sobbalzo, braccio]. */
+const RUN_FRONT: [number, number, number, number][] = [
+  [2, 0, 0, 1],
+  [1, 0, 0, 1],
+  [0, 0, 1, 0],
+  [0, 2, 0, -1],
+  [0, 1, 0, -1],
+  [0, 0, 1, 0],
+];
 
 /** Indice del fotogramma nello sprite sheet. */
 export function frameIndex(dir: Dir, pose: Pose): number {
@@ -185,22 +220,28 @@ function drawUpright(P: Painter, dir: Dir, pose: Pose, kit: Kit, look: PlayerDef
   const hair = lookHair(look);
   const glove = kit.gk ? 0xf4f4f4 : skin;
   const run = pose.startsWith('run') ? Number(pose[3]) : -1;
-  const bob = run === 1 || run === 3 ? 1 : 0;
   const sad = pose === 'sad';
-  const cel = pose === 'celebrate';
-  const y0 = 2 + bob + (sad ? 1 : 0);
+  const cel = pose === 'celebrate' || pose === 'celebrate1';
+  const ready = pose === 'ready';
+  const bob = run >= 0 ? (dir === 'side' ? RUN_SIDE[run][4] : RUN_FRONT[run][2]) : 0;
+  // busto e testa scendono (respiro, portiere accovacciato), le gambe restano a terra
+  const crouch = pose === 'idle1' ? 1 : ready ? 2 : pose === 'windup' ? 1 : 0;
+  const y0 = 2 + bob + (sad ? 1 : 0) + crouch;
+  const ly = 15 + bob + (sad ? 1 : 0);
 
   if (dir === 'side') {
     // corpo di profilo: busto 6 px
     const tx = 9;
+    const swing = run >= 0 ? RUN_SIDE[run][5] : 0;
     // braccio dietro
-    const swing = run === 0 ? -2 : run === 2 ? 2 : 0;
-    if (pose === 'kick') {
+    if (pose === 'kick' || pose === 'follow') {
       P.r(tx - 2, y0 + 8, 2, 2, shade(kit.shirt, 0.7));
       P.r(tx - 3, y0 + 9, 1, 2, shade(skin, 0.8));
+    } else if (pose === 'windup') {
+      P.r(tx + 4, y0 + 7, 2, 2, shade(kit.shirt, 0.7));
+      P.r(tx + 6, y0 + 6, 2, 2, shade(skin, 0.8));
     }
     // gambe
-    const ly = 15 + bob + (sad ? 1 : 0);
     if (pose === 'kick') {
       legs(P, kit, skin, 10, ly, 10, ly, true);
       // gamba che calcia, in avanti
@@ -208,26 +249,54 @@ function drawUpright(P: Painter, dir: Dir, pose: Pose, kit: Kit, look: PlayerDef
       P.r(15, ly, 3, 2, kit.socks);
       P.r(18, ly, 2, 2, kit.boots);
       P.p(18, ly, bootHi(kit.boots));
-    } else if (run === 0 || run === 2) {
-      const front = run === 0 ? 13 : 7;
-      const back = run === 0 ? 7 : 13;
-      legs(P, kit, skin, back, ly, front, ly - 1, true);
+    } else if (pose === 'follow') {
+      // gamba d'appoggio e gamba che sale dopo il tiro
+      legs(P, kit, skin, 10, ly, 10, ly, true);
+      P.r(12, ly - 1, 3, 2, shade(skin, 0.95));
+      P.r(15, ly - 3, 2, 2, kit.socks);
+      P.p(14, ly - 2, kit.socks);
+      P.r(17, ly - 5, 2, 2, kit.boots);
+      P.p(17, ly - 4, kit.socks);
+      P.p(18, ly - 5, bootHi(kit.boots));
+    } else if (pose === 'windup') {
+      // caricamento: gamba d'appoggio avanti, gamba che calcia piegata indietro
+      legs(P, kit, skin, 12, ly, 12, ly, true);
+      P.r(8, ly, 2, 2, shade(skin, 0.95));
+      P.r(6, ly - 1, 2, 2, kit.socks);
+      P.r(4, ly - 2, 2, 2, kit.socks);
+      P.r(2, ly - 3, 2, 2, kit.boots);
+      P.p(2, ly - 3, bootHi(kit.boots));
+    } else if (run >= 0) {
+      const [nx, nl, fx, fl] = RUN_SIDE[run];
+      legs(P, kit, skin, fx, ly - fl, nx, ly - nl, true);
+    } else if (ready) {
+      legs(P, kit, skin, 8, ly, 13, ly, true);
     } else {
-      legs(P, kit, skin, 10, ly, 11, ly - (run === 1 ? 1 : 0), true);
+      legs(P, kit, skin, 10, ly, 11, ly, true);
     }
     // pantaloncini
     P.r(tx, y0 + 12, 6, 2, kit.shorts);
     P.r(tx + 5, y0 + 12, 1, 2, shade(kit.shorts, 0.75));
     drawTorso(P, kit, tx, y0 + 7, 6, 6);
     // braccio davanti
-    if (pose !== 'kick') {
+    if (pose === 'kick') {
+      P.r(tx + 5, y0 + 7, 2, 2, kit.shirt);
+      P.r(tx + 7, y0 + 7, 2, 1, skin);
+    } else if (pose === 'follow') {
+      P.r(tx + 5, y0 + 6, 2, 2, kit.shirt);
+      P.r(tx + 7, y0 + 5, 2, 2, skin);
+    } else if (pose === 'windup') {
+      P.r(tx, y0 + 8, 2, 2, kit.shirt);
+      P.r(tx - 2, y0 + 9, 2, 2, skin);
+    } else if (ready) {
+      // portiere: braccia avanti, guanti pronti
+      P.r(tx + 4, y0 + 8, 3, 2, shade(kit.shirt, 0.92));
+      P.r(tx + 7, y0 + 8, 2, 2, glove);
+    } else {
       const ax = tx + 2 + swing;
       P.r(ax, y0 + 7, 2, 2, shade(kit.shirt, 0.92));
       P.r(ax, y0 + 9, 2, 2, skin);
       if (kit.gk) P.r(ax, y0 + 10, 2, 1, glove);
-    } else {
-      P.r(tx + 5, y0 + 7, 2, 2, kit.shirt);
-      P.r(tx + 7, y0 + 7, 2, 1, skin);
     }
     drawHead(P, 'side', tx, y0, skin, hair, look.hairStyle, 'open', look.beard);
     return;
@@ -237,13 +306,20 @@ function drawUpright(P: Painter, dir: Dir, pose: Pose, kit: Kit, look: PlayerDef
   const tx = 8;
   const ty = y0 + 7;
   // gambe
-  const ly = 15 + bob + (sad ? 1 : 0);
   let ll = ly;
   let lr = ly;
-  if (run === 0) ll = ly - 1;
-  if (run === 2) lr = ly - 1;
+  let xl = 9;
+  let xr = 13;
+  if (run >= 0) {
+    ll = ly - RUN_FRONT[run][0];
+    lr = ly - RUN_FRONT[run][1];
+  }
   if (pose === 'kick') lr = ly + 1;
-  legs(P, kit, skin, 9, ll, 13, lr);
+  if (pose === 'windup') lr = ly - 2;
+  if (pose === 'follow') lr = ly - 3;
+  if (pose === 'celebrate1') ll = lr = ly - 1;
+  if (ready) (xl = 8), (xr = 14);
+  legs(P, kit, skin, xl, ll, xr, lr);
   // pantaloncini
   P.r(tx, ty + 6, 8, 2, kit.shorts);
   P.r(tx + 7, ty + 6, 1, 2, shade(kit.shorts, 0.75));
@@ -262,14 +338,34 @@ function drawUpright(P: Painter, dir: Dir, pose: Pose, kit: Kit, look: PlayerDef
   }
   // braccia
   const sl = shade(kit.shirt, 0.9);
-  if (cel) {
+  if (pose === 'celebrate') {
     P.r(tx - 2, ty - 5, 2, 3, skin);
     P.r(tx + 8, ty - 5, 2, 3, skin);
     P.r(tx - 2, ty - 2, 2, 3, sl);
     P.r(tx + 8, ty - 2, 2, 3, sl);
     if (kit.gk) P.r(tx - 2, ty - 5, 2, 1, glove), P.r(tx + 8, ty - 5, 2, 1, glove);
+  } else if (pose === 'celebrate1') {
+    // pugni che scendono all'altezza della testa: alternato a 'celebrate' fa il gesto di esultanza
+    P.r(tx - 3, ty - 3, 2, 2, skin);
+    P.r(tx + 9, ty - 3, 2, 2, skin);
+    P.r(tx - 2, ty - 1, 2, 2, sl);
+    P.r(tx + 8, ty - 1, 2, 2, sl);
+    if (kit.gk) P.r(tx - 3, ty - 3, 2, 1, glove), P.r(tx + 9, ty - 3, 2, 1, glove);
+  } else if (ready) {
+    // portiere: braccia larghe e basse
+    P.r(tx - 2, ty + 1, 2, 2, sl);
+    P.r(tx - 4, ty + 3, 2, 2, glove);
+    P.r(tx + 8, ty + 1, 2, 2, shade(sl, 0.85));
+    P.r(tx + 10, ty + 3, 2, 2, shade(glove, 0.9));
+  } else if (pose === 'windup' || pose === 'follow') {
+    // braccia aperte per l'equilibrio
+    const up = pose === 'follow' ? -1 : 0;
+    P.r(tx - 2, ty, 2, 2, sl);
+    P.r(tx - 4, ty + 1 + up, 2, 2, kit.gk ? glove : skin);
+    P.r(tx + 8, ty, 2, 2, shade(sl, 0.85));
+    P.r(tx + 10, ty + 2, 2, 2, shade(kit.gk ? glove : skin, 0.85));
   } else {
-    const al = run === 0 ? 1 : run === 2 ? -1 : 0;
+    const al = run >= 0 ? RUN_FRONT[run][3] : 0;
     const ar = -al;
     const drop = sad ? 1 : 0;
     P.r(tx - 2, ty + al + drop, 2, 2, sl);
@@ -327,7 +423,7 @@ function drawDive(P: Painter, kit: Kit, look: PlayerDef['look']) {
   P.r(21, 15, 2, 2, glove);
 }
 
-/** Crea lo sprite sheet di un giocatore (3 direzioni x 10 pose). */
+/** Crea lo sprite sheet di un giocatore (3 direzioni x tutte le pose). */
 export function makePlayerSheet(scene: Phaser.Scene, key: string, team: TeamDef, pd: PlayerDef) {
   if (scene.textures.exists(key)) scene.textures.remove(key);
   const cols = POSES.length;

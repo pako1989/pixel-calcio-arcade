@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
 import type { PlayerDef, TeamDef } from '../sim/types';
-import { FRAME, frameIndex, makePlayerSheet } from '../gfx/sprites';
+import { FRAME, frameIndex, makePlayerSheet, runPose } from '../gfx/sprites';
 import { button, COLORS, panel, shadowTxt, txt } from '../ui/ui';
 import { sfx } from '../audio/sfx';
 import { Rng } from '../sim/math';
@@ -470,6 +470,7 @@ export class TrainingScene extends Phaser.Scene {
 
   private launch() {
     this.kicker!.setFrame(frameIndex('up', 'kick'));
+    this.time.delayedCall(90, () => String(this.kicker!.frame.name) === String(frameIndex('up', 'kick')) && this.kicker!.setFrame(frameIndex('up', 'follow')));
     sfx.kick(this.drill?.id === 'portiere' ? 0.75 : this.power);
     this.phase = 'flight';
     this.flightT = 0;
@@ -617,7 +618,7 @@ export class TrainingScene extends Phaser.Scene {
         const k = Phaser.Math.Clamp(this.phaseT / dur, 0, 1);
         this.kicker!.x = this.cx - this.kx + (this.kx - 14) * k;
         this.kicker!.y = SPOT_Y + 46 - 32 * k;
-        this.kicker!.setFrame(frameIndex('up', `run${Math.floor(k * 8) % 4}` as 'run0'));
+        this.kicker!.setFrame(frameIndex('up', runPose(k * 12)));
         if (this.phaseT >= dur) {
           this.meterG?.clear();
           this.launch();
