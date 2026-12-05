@@ -1,7 +1,7 @@
 import Phaser from 'phaser';
 import { COLORS, panel, shadowTxt, txt } from '../ui/ui';
 import { asPlayerDef, asTeamDef, portrait } from '../gfx/animeArt';
-import { frameIndex, makePlayerSheet, type Dir, type Pose } from '../gfx/sprites';
+import { frameIndex, makePlayerSheet, type Dir, type Pose, runPose } from '../gfx/sprites';
 import { hex } from '../gfx/px';
 import {
   TECHS, bonusOf, bonusText, claimBonus, episodeReward, objectiveMet, objectiveText, recordChampionshipMatch,
@@ -595,7 +595,7 @@ export class EpicMatchScene extends Phaser.Scene {
           } else if (Math.abs(by - a.spr.y) > 8) a.dir = by > a.spr.y ? 'down' : 'up';
         }
       }
-      let pose: Pose = a.moving ? (['run0', 'run1', 'run2', 'run3'] as Pose[])[Math.floor(time / 90) % 4] : 'idle';
+      let pose: Pose = a.moving ? runPose(time / 60) : 'idle';
       let dir = a.dir;
       if (m.stun[a.p.id] > 0) pose = m.stun[a.p.id] > 1 ? 'slide' : 'sad';
       if (a.pose && time < a.poseUntil) pose = a.pose;

@@ -1,7 +1,7 @@
 import Phaser from 'phaser';
 import type { Difficulty, PlayerDef, TeamDef, Weather } from '../sim/types';
 import type { MatchOutcome } from '../modes/modes';
-import { FRAME, frameIndex, makePlayerSheet } from '../gfx/sprites';
+import { FRAME, frameIndex, makePlayerSheet, runPose } from '../gfx/sprites';
 import { button, COLORS, panel, shadowTxt, txt } from '../ui/ui';
 import { sfx } from '../audio/sfx';
 import { music } from '../audio/music';
@@ -460,6 +460,7 @@ export class PenaltyScene extends Phaser.Scene {
   /** Il tiro parte: anima tiratore, palla e (per la CPU) il portiere. */
   private launchBall() {
     this.kicker.setFrame(frameIndex('up', 'kick'));
+    this.time.delayedCall(90, () => String(this.kicker.frame.name) === String(frameIndex('up', 'kick')) && this.kicker.setFrame(frameIndex('up', 'follow')));
     sfx.kick(this.shooter === 0 ? this.power : 0.75);
     this.phase = 'flight';
     this.flightT = 0;
@@ -716,6 +717,6 @@ export class PenaltyScene extends Phaser.Scene {
     const startY = SPOT_Y + 46;
     this.kicker.x = startX + (this.cx - 14 - startX) * k;
     this.kicker.y = startY + (SPOT_Y + 14 - startY) * k;
-    this.kicker.setFrame(frameIndex('up', (`run${Math.floor(k * 8) % 4}`) as 'run0'));
+    this.kicker.setFrame(frameIndex('up', runPose(k * 12)));
   }
 }
