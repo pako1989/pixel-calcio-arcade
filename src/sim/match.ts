@@ -1,6 +1,6 @@
 import { Ball, Player, type PowerUp, type PowerUpKind, type SimEvent } from './entities';
 import { clamp, dist, distToSegment, len, norm, Rng, turnTowards, type Vec } from './math';
-import type { Difficulty, FormationId, MatchConfig, MatchResult, MatchStats, PitchDef, Tactic } from './types';
+import type { Block, Difficulty, FormationId, MatchConfig, MatchResult, MatchStats, PitchDef, Tactic } from './types';
 import { aiThink, aiGoalkeeper, chooseHumanPassTarget, decideAiActions } from './ai';
 import { applyWeather } from '../data/weather';
 import { tryStoneHand, updateSpecials, useSpecial, specialsOf, SPECIALS } from './specials';
@@ -67,7 +67,7 @@ export const DIFFICULTY: Record<Difficulty, DiffParams> = {
   difficile: { speed: 1.01, think: 0.16, tackle: 2.0, shotErr: 0.07, keeper: 1.05, steal: 1.2, decision: 0.9 },
 };
 
-export type Phase = 'kickoff' | 'play' | 'goal' | 'golden' | 'end' | 'freekick' | 'halftime' | 'extra' | 'penalty' | 'restart';
+export type Phase = 'kickoff' | 'play' | 'goal' | 'golden' | 'end' | 'freekick' | 'halftime' | 'extra' | 'penalty' | 'restart' | 'nogoal';
 
 /** Distanza del dischetto dalla linea di porta. */
 export const PENALTY_SPOT = 62;
@@ -223,6 +223,8 @@ export class MatchSim {
       });
     });
     this.teamSize = cfg.home.players.length;
+    // calcio di strada: niente portiere fisso, chi sta dietro gioca come gli altri
+    if (cfg.mods?.noKeeper) for (const p of this.players) if (p.def.role === 'GK') p.def = { ...p.def, role: 'DEF' };
     this.S = cfg.pitch.width / 840;
     this.humanIdx = this.teamSize - 1;
     if (cfg.twoPlayer && cfg.humanTeam === 0) {
@@ -391,9 +393,44 @@ export class MatchSim {
     this.events.push({ type: 'whistle', kind: 'kickoff' });
   }
 
+  /** Regola di strada "gol solo da vicino": da dove ha toccato palla l'ultima volta chi segna. */
+  lastTouchPos(): { x: number; y: number } | null {
+    const b = this.ball;
+    const p = b.lastTouch;
+    if (!p) return null;
+    if (b.touchFrom && b.touchFrom.by === p) return { x: b.touchFrom.x, y: b.touchFrom.y };
+    return { x: p.x, y: p.y };
+  }
+
+  /** Il gol di `team` è valido con la regola "gol solo entro la linea"? */
+  goalAllowed(team: 0 | 1): boolean {
+    const line = this.cfg.mods?.shotLine;
+    const p = this.ball.lastTouch;
+    if (!line || !p || p.team !== team) return true;
+    const pos = this.lastTouchPos();
+    if (!pos) return true;
+    return Math.abs(this.oppGoalX(team) - pos.x) <= line * this.W + 2;
+  }
+
+  private disallowGoal(team: 0 | 1) {
+    const b = this.ball;
+    const line = this.cfg.mods?.shotLine ?? 0.5;
+    this.events.push({ type: 'nogoal', team, x: b.x, y: b.y, reason: line >= 0.45 ? 'Tiro dalla tua metà campo' : 'Tiro da fuori area' });
+    b.isShot = false;
+    b.fire = b.superShot = false;
+    b.volley = null;
+    this.phase = 'nogoal';
+    this.phaseT = 1.8;
+    this.kickoffTeam = team === 0 ? 1 : 0;
+  }
+
   private scoreGoal(team: 0 | 1) {
     const b = this.ball;
     const scorerP = b.lastTouch;
+    if (!this.goalAllowed(team)) {
+      this.disallowGoal(team);
+      return;
+    }
     const own = !!scorerP && scorerP.team !== team;
     this.score[team]++;
     const name = scorerP ? scorerP.def.name + (own ? ' (aut.)' : '') : '?';
@@ -408,6 +445,7 @@ export class MatchSim {
       if (isLong) bonus += gb.long ?? 0;
       if (b.volley) bonus += gb.volley ?? 0;
       if (b.superShot || b.special) bonus += gb.special ?? 0;
+      if (b.banked) bonus += gb.banked ?? 0;
     }
     if (this.cfg.mods?.finalDouble && this.timeLeft <= this.cfg.mods.finalDouble && !this.goldenGoal) bonus += 1;
     this.score[team] += bonus;
@@ -473,7 +511,8 @@ export class MatchSim {
         this.updatePlayersIdle(dt, true);
         this.updateBallPhysics(dt);
         if (this.phaseT <= 0) {
-          if (this.goldenGoal || this.cfg.mods?.suddenDeath || (this.timeLeft <= 0 && this.score[0] !== this.score[1])) {
+          const ft = this.cfg.mods?.firstTo;
+          if (this.goldenGoal || this.cfg.mods?.suddenDeath || (ft && Math.max(this.score[0], this.score[1]) >= ft) || (this.timeLeft <= 0 && this.score[0] !== this.score[1])) {
             this.endMatch();
           } else {
             this.setupKickoff();
@@ -482,6 +521,7 @@ export class MatchSim {
         break;
       case 'golden':
       case 'extra':
+      case 'nogoal':
         this.updatePlayersIdle(dt);
         if (this.phaseT <= 0) this.setupKickoff();
         break;
@@ -861,7 +901,7 @@ export class MatchSim {
           if (o && this.canShoulder(h, o)) this.shoulderCharge(h, o);
           else {
             const dir = mag > 0.15 ? Math.atan2(input.my, input.mx) : h.facing;
-            this.startSlide(h, dir);
+            if (!this.cfg.mods?.noSlide) this.startSlide(h, dir);
           }
         }
       }
@@ -1004,7 +1044,8 @@ export class MatchSim {
 
   /** Regole realistiche: il portatore avversario è abbastanza vicino per una spallata. */
   canShoulder(p: Player, o: Player | null = this.ball.owner): boolean {
-    if (!this.realRules || !o || o.team === p.team || !p.canAct || p.tackleCd > 0) return false;
+    // senza scivolate (calcio di strada) la spallata è il modo di rubare palla
+    if (!(this.realRules || this.cfg.mods?.noSlide) || !o || o.team === p.team || !p.canAct || p.tackleCd > 0) return false;
     if (o.isGK && this.inOwnBox(o.team, o.x, o.y)) return false;
     if (o.spKind === 'tornado' && o.spT > 0) return false;
     return dist(p, o) < 17;
@@ -1087,6 +1128,7 @@ export class MatchSim {
     b.shotFrom = null;
     b.banked = false;
     b.special = null;
+    b.touchFrom = { x: p.x, y: p.y, by: p };
     p.kickCd = 0.32;
     p.holdT = 0;
     p.facing = dir;
@@ -1570,6 +1612,16 @@ export class MatchSim {
         }
       }
     }
+    // gira intorno a muri, auto e bancarelle
+    for (const bl of this.pitch.blocks ?? []) {
+      const q = pushOutOfBlock(bl, p.x, p.y, PLAYER_R - 1);
+      if (q) {
+        if (q.nx !== 0 && Math.sign(p.vx) === -q.nx) p.vx = 0;
+        if (q.ny !== 0 && Math.sign(p.vy) === -q.ny) p.vy = 0;
+        p.x = q.x;
+        p.y = q.y;
+      }
+    }
     if (p === this.ball.owner) p.holdT += dt;
   }
 
@@ -1731,6 +1783,15 @@ export class MatchSim {
     b.vy = o.vy;
     b.vz = 0;
     b.roll += len(o.vx, o.vy) * 0.016;
+    b.touchFrom = { x: o.x, y: o.y, by: o };
+    // né dentro muri, auto e bancarelle
+    for (const bl of this.pitch.blocks ?? []) {
+      const q = pushOutOfBlock(bl, b.x, b.y, BALL_R + 0.5);
+      if (q) {
+        b.x = q.x;
+        b.y = q.y;
+      }
+    }
     // la palla al piede non entra nella fontana o nei respingenti: scivola sul bordo
     for (const ob of [...(this.pitch.obstacles ?? []), ...(this.pitch.bumpers ?? [])]) {
       const dx = b.x - ob.x;
@@ -1905,6 +1966,20 @@ export class MatchSim {
           b.passTarget = null;
         }
         if (b.owner) b.owner.holdT = 0;
+      }
+    }
+    // muri, auto, bancarelle e pilastri dei campetti di strada
+    for (const bl of this.pitch.blocks ?? []) {
+      if (b.z >= bl.z) continue;
+      const q = pushOutOfBlock(bl, b.x, b.y, r);
+      if (!q) continue;
+      b.x = q.x;
+      b.y = q.y;
+      const vn = b.vx * q.nx + b.vy * q.ny;
+      if (vn < 0) {
+        b.vx -= (1 + wb) * vn * q.nx;
+        b.vy -= (1 + wb) * vn * q.ny;
+        this.wallHit(-vn);
       }
     }
     // respingenti elastici stile flipper
@@ -2790,4 +2865,33 @@ export class MatchSim {
     else if (kind === 'calamita') this.magnet[team] = 7;
     else this.giant[team] = 8;
   }
+}
+
+/**
+ * Se il cerchio (x, y, r) entra nel rettangolo, lo riporta fuori dal lato più vicino.
+ * Restituisce la nuova posizione e la normale d'uscita, altrimenti null.
+ */
+export function pushOutOfBlock(bl: Block, x: number, y: number, r: number): { x: number; y: number; nx: number; ny: number } | null {
+  const cx = clamp(x, bl.x, bl.x + bl.w);
+  const cy = clamp(y, bl.y, bl.y + bl.h);
+  const dx = x - cx;
+  const dy = y - cy;
+  const d2 = dx * dx + dy * dy;
+  if (d2 >= r * r) return null;
+  if (d2 > 1e-6) {
+    const d = Math.sqrt(d2);
+    const nx = dx / d;
+    const ny = dy / d;
+    return { x: cx + nx * r, y: cy + ny * r, nx, ny };
+  }
+  // centro dentro il rettangolo: esce dal lato più vicino
+  const left = x - bl.x;
+  const right = bl.x + bl.w - x;
+  const top = y - bl.y;
+  const bottom = bl.y + bl.h - y;
+  const m = Math.min(left, right, top, bottom);
+  if (m === left) return { x: bl.x - r, y, nx: -1, ny: 0 };
+  if (m === right) return { x: bl.x + bl.w + r, y, nx: 1, ny: 0 };
+  if (m === top) return { x, y: bl.y - r, nx: 0, ny: -1 };
+  return { x, y: bl.y + bl.h + r, nx: 0, ny: 1 };
 }

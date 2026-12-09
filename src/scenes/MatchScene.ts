@@ -4,7 +4,7 @@ import type { Player } from '../sim/entities';
 import type { SimEvent } from '../sim/entities';
 import { chooseHumanPassTarget } from '../sim/ai';
 import { restartLanding } from '../sim/restarts';
-import { drawCrowd, drawGoals, drawObstacle, drawPitch, MARGIN, THEMES, Z_SCALE, BAR_H } from '../gfx/pitchArt';
+import { drawBlock, drawCrowd, drawGoals, drawObstacle, drawPitch, MARGIN, THEMES, Z_SCALE, BAR_H } from '../gfx/pitchArt';
 import { GOAL_DEPTH, PASS_LOB_T, PASS_THROUGH_T } from '../sim/match';
 import { FRAME, frameIndex, makePlayerSheet, runPose, type Dir, type Pose } from '../gfx/sprites';
 import { sfx } from '../audio/sfx';
@@ -253,6 +253,22 @@ export class MatchScene extends Phaser.Scene {
       this.add.image(o.x, o.y + o.r * 0.55, key).setOrigin(0.5, 1).setDepth(10 + o.y * 0.01);
       this.add.image(o.x + 3, o.y + 3, 'shadow').setScale((o.r * 2.2) / 14, 1.6).setAlpha(0.2).setDepth(3);
       void i;
+    }
+    // muri, auto, bancarelle e pilastri dei campetti di strada
+    for (const [i, bl] of (pitch.blocks ?? []).entries()) {
+      const key = `blk_${pitch.id}_${i}`;
+      const at = drawBlock(this, bl, key);
+      this.add.rectangle(bl.x + 3, bl.y + bl.h + 1, bl.w, 4, 0x000000, 0.22).setOrigin(0, 0).setDepth(3);
+      this.add.image(at.dx, at.dy, key).setOrigin(0).setDepth(10 + (bl.y + bl.h) * 0.01);
+    }
+    // regola di strada "gol solo da vicino": linea tratteggiata da cui si può segnare
+    const line = cfg.mods?.shotLine;
+    if (line) {
+      const lg = this.add.graphics().setDepth(2.6);
+      for (const gx of [0, W]) {
+        const x = gx === 0 ? line * W : W - line * W;
+        for (let y = 0; y < H; y += 14) lg.fillStyle(0xff7ab8, 0.75).fillRect(Math.round(x) - 1, y, 3, 8);
+      }
     }
     for (const bm of pitch.bumpers ?? []) {
       this.add.image(bm.x + 2, bm.y + 3, 'shadow').setScale((bm.r * 2.1) / 14, 1.5).setAlpha(0.28).setDepth(3);
@@ -1206,6 +1222,11 @@ export class MatchScene extends Phaser.Scene {
         this.fx.spark.explode(10, e.x, e.y - BAR_H / 2);
         this.excite = Math.max(this.excite, 0.8);
         if (!demo) this.msg({ text: 'PALO!', color: '#ffffff' });
+        break;
+      case 'nogoal':
+        if (!quiet) sfx.whistle(2);
+        cam.shake(80, 0.003);
+        if (!demo) this.msg({ text: 'GOL ANNULLATO!', sub: e.reason, color: '#ff7ab8', big: true, ms: 1800 });
         break;
       case 'wall':
         if (!quiet) sfx.wall(Math.min(1, e.power / 400));

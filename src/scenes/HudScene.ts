@@ -85,7 +85,7 @@ export class HudScene extends Phaser.Scene {
     this.goldenT = txt(this, 0, 0, 'GOLDEN GOL', 6, '#ff5a5a').setVisible(false);
     const goal = this.match.launch.hudGoal;
     if (goal) {
-      this.goalT = txt(this, 0, 0, 'OBIETTIVO: ' + goal, 6, '#5be37d', { backgroundColor: '#0d0a1acc', padding: { x: 4, y: 3 } });
+      this.goalT = txt(this, 0, 0, (this.match.launch.mode === 'strada' ? 'REGOLE ' : 'OBIETTIVO: ') + goal, 6, '#5be37d', { backgroundColor: '#0d0a1acc', padding: { x: 4, y: 3 } });
     }
     // il vento può arrivare dal campo o dal meteo (vento, temporale)
     if (this.match.sim.pitch.wind) this.windT = txt(this, 0, 0, 'VENTO', 6, '#bfe6ff');

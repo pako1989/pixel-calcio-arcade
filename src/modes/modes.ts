@@ -9,7 +9,9 @@ import type { CronacaLine } from './cronaca';
 export type ModeId = 'quick' | 'torneo' | 'missioni' | 'mito' | 'conquista' | 'worldtour' | 'manager' | 'leggenda' | 'sopravvivenza' | 'duello' | 'coppa' | 'mondiale'
   /** Sala giochi: partita del giorno con la regola strana e due giocatori sullo stesso telefono. */
   | 'sfida'
-  | 'duo';
+  | 'duo'
+  /** Calcio di strada: campetti del rione, bande, regole di strada. */
+  | 'strada';
 
 export interface ModeInfo {
   id: ModeId;

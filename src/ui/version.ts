@@ -11,6 +11,15 @@ export interface VersionEntry {
 
 export const CHANGELOG: VersionEntry[] = [
   {
+    version: 'v0.9.9',
+    items: [
+      'CALCIO DI STRADA: 7 campetti del rione (cortile, parcheggio, mercato, sottopasso, oratorio, lungomare, Gabbia di Mezzanotte)',
+      'Muri, auto, bancarelle e pilastri in campo: la palla ci rimbalza e vale come sponda',
+      'Regole di strada: sponda doppia, niente portiere, gol solo da vicino o dalla metà, chi perde esce, niente scivolate',
+      'Bande con capo e storia, tre stelle per campetto, rispetto, talenti da ingaggiare e rivincite con regola a sorpresa',
+    ],
+  },
+  {
     version: 'v0.9.8',
     items: [
       'MONDIALE: 40 nazionali, qualificazioni di zona, gironi, ottavi, finale e finale per il 3° posto',

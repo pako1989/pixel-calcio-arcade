@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import type { PitchDef, PitchId } from '../sim/types';
+import type { Block, PitchDef, PitchId } from '../sim/types';
 import { hex, mix, shade } from './px';
 import { Rng } from '../sim/math';
 import { CROSSBAR, GOAL_DEPTH } from '../sim/match';
@@ -40,6 +40,14 @@ export const THEMES: Record<PitchId, Theme> = {
   luna: { a: 0x9a9eaa, b: 0x8f93a0, line: 0x7af0ff, apron: 0x6a6e7a, board: 0x3a3e4e, boardHi: 0x7af0ff, around: 0x05060f, post: 0xe8f4ff, net: 'rgba(122,240,255,0.5)', crowd: 0.12, night: true },
   deserto: { a: 0xe6c27e, b: 0xdcb672, line: 0xffffff, apron: 0xcfa862, board: 0x9a6a3a, boardHi: 0xc08a52, around: 0xe8c888, post: 0xf8f0dc, net: 'rgba(255,255,255,0.6)', crowd: 0.25, night: false },
   bolgia: { a: 0x2f8a34, b: 0x3a9a3c, line: 0xffffff, apron: 0x26702a, board: 0x2a0e14, boardHi: 0xd8303a, around: 0x1a1620, post: 0xf4f4f4, net: 'rgba(255,255,255,0.55)', crowd: 1, night: false },
+  // campetti di strada
+  cortile: { a: 0x8a8378, b: 0x857e73, line: 0xf4f0e6, apron: 0x6e675c, board: 0xc99a62, boardHi: 0xe2b77c, around: 0xd9a86a, post: 0xe8e8e8, net: 'rgba(240,240,240,0.5)', crowd: 0.3, night: false },
+  parcheggio: { a: 0x4a4d55, b: 0x464951, line: 0xf2d24a, apron: 0x5a5d64, board: 0x8a8d94, boardHi: 0xb4b8be, around: 0x3e4148, post: 0xd8dce2, net: 'rgba(230,230,230,0.5)', crowd: 0.3, night: false },
+  mercato: { a: 0x8f8574, b: 0x897f6e, line: 0xffffff, apron: 0x786e5e, board: 0xa07a4a, boardHi: 0xc49a64, around: 0x9a8a70, post: 0xf4f4f4, net: 'rgba(255,255,255,0.55)', crowd: 0.55, night: false },
+  sottopasso: { a: 0x3c3f48, b: 0x383b44, line: 0x39e6ff, apron: 0x2c2e36, board: 0x50545e, boardHi: 0xff3fa4, around: 0x1c1d24, post: 0xffd23f, net: 'rgba(57,230,255,0.5)', crowd: 0.25, night: true },
+  oratorio: { a: 0xb98a5a, b: 0xb28354, line: 0xf8f4ea, apron: 0x9a7048, board: 0xd8d2c4, boardHi: 0xf0ece2, around: 0x6a9a4a, post: 0xf4f4f4, net: 'rgba(255,255,255,0.55)', crowd: 0.35, night: false },
+  lungomare: { a: 0x2f7a8a, b: 0x2b7282, line: 0xffffff, apron: 0xd8c08a, board: 0x8a9098, boardHi: 0xc8ccd2, around: 0x2a6ab8, post: 0xf4f4f4, net: 'rgba(255,255,255,0.6)', crowd: 0.35, night: false },
+  mezzanotte: { a: 0x2a2f44, b: 0x272b40, line: 0xffd23f, apron: 0x1e2132, board: 0x3a3f58, boardHi: 0xff7ab8, around: 0x10121e, post: 0xffd23f, net: 'rgba(255,210,63,0.5)', crowd: 0.5, night: true },
 };
 
 function ctx2d(w: number, h: number) {
@@ -150,7 +158,9 @@ export function drawPitch(scene: Phaser.Scene, p: PitchDef, key: string) {
   noise(ctx, rng, ox - 12, oy - 18, W + 24, H + 32, [shade(th.apron, 0.92), shade(th.apron, 1.07)], 0.06);
 
   // superficie
-  if (p.id === 'piazza') {
+  if (STREET_SET.has(p.id)) {
+    streetSurface(ctx, p, th, rng, ox, oy);
+  } else if (p.id === 'piazza') {
     // sampietrini a file sfalsate
     fill(ctx, shade(th.a, 0.7), ox, oy, W, H);
     for (let y = 0; y < H; y += 6) {
@@ -351,6 +361,10 @@ function drawBoards(ctx: CanvasRenderingContext2D, p: PitchDef, th: Theme, rng: 
   const gT = H / 2 - p.goalWidth / 2;
   const gB = H / 2 + p.goalWidth / 2;
   const bh = 14;
+  if (STREET_SET.has(p.id)) {
+    streetBoards(ctx, p, th, rng, gT, gB);
+    return;
+  }
   if (p.id === 'quartiere') {
     // rete metallica (gabbia)
     const fence = (x: number, y: number, w: number, h: number) => {
@@ -501,6 +515,10 @@ function drawSurroundings(ctx: CanvasRenderingContext2D, p: PitchDef, _th: Theme
   const W = p.width + MARGIN * 2;
   const H = p.height + MARGIN * 2;
   const M = MARGIN;
+  if (STREET_SET.has(p.id)) {
+    streetSurroundings(ctx, p, rng, W, H, M);
+    return;
+  }
   switch (p.id) {
     case 'stadio': {
       // spalti a gradoni
@@ -1043,4 +1061,320 @@ export function drawObstacle(scene: Phaser.Scene, kind: 'fontana' | 'statua', r:
     fill(ctx, 0x8aaa8a, cx - 3, h - 46, 2, 18, 0.6);
     scene.textures.addCanvas(key, cv);
   }
+}
+
+// ======================= campetti del Calcio di Strada =======================
+
+const STREET_SET = new Set<PitchId>(['cortile', 'parcheggio', 'mercato', 'sottopasso', 'oratorio', 'lungomare', 'mezzanotte']);
+
+function streetSurface(ctx: CanvasRenderingContext2D, p: PitchDef, th: Theme, rng: Rng, ox: number, oy: number) {
+  const W = p.width;
+  const H = p.height;
+  if (p.id === 'oratorio') {
+    // terra battuta con sassolini e segni delle scarpe
+    fill(ctx, th.a, ox, oy, W, H);
+    noise(ctx, rng, ox, oy, W, H, [th.b, shade(th.a, 0.85), shade(th.a, 1.1), 0xd8b080], 0.2);
+    for (let i = 0; i < 26; i++) fill(ctx, shade(th.a, 0.8), ox + rng.range(10, W - 30), oy + rng.range(10, H - 10), rng.range(8, 24), 2, 0.5);
+    for (let i = 0; i < 4; i++) fill(ctx, 0x6a9a4a, ox + rng.range(0, W - 40), oy + rng.pick([2, H - 8]), rng.range(20, 40), 6, 0.6);
+    return;
+  }
+  if (p.id === 'lungomare') {
+    // cemento verde-acqua dipinto con crepe di salsedine
+    fill(ctx, th.a, ox, oy, W, H);
+    noise(ctx, rng, ox, oy, W, H, [th.b, shade(th.a, 1.1), shade(th.a, 0.9)], 0.14);
+    for (let i = 0; i < 10; i++) fill(ctx, 0xffffff, ox + rng.range(10, W - 40), oy + rng.range(10, H - 10), rng.range(10, 30), 1, 0.15);
+    return;
+  }
+  if (p.id === 'mercato') {
+    // lastroni di pietra
+    for (let y = 0; y < H; y += 20) {
+      const off = (y / 20) % 2 ? 15 : 0;
+      for (let x = -off; x < W; x += 30) {
+        const c = rng.pick([th.a, th.b, shade(th.a, 1.06), shade(th.a, 0.95)]);
+        const x0 = Math.max(0, x);
+        fill(ctx, c, ox + x0, oy + y, Math.min(29, W - x0, x + 29 - x0), 19);
+        fill(ctx, shade(c, 1.12), ox + x0, oy + y, Math.min(29, W - x0, x + 29 - x0), 1);
+      }
+    }
+    noise(ctx, rng, ox, oy, W, H, [shade(th.a, 0.8)], 0.03);
+    // cassette e foglie di verdura cadute
+    for (let i = 0; i < 18; i++) fill(ctx, rng.pick([0x6ee05a, 0xe8443a, 0xff9a2a]), ox + rng.range(10, W - 10), oy + rng.range(10, H - 10), 2, 2, 0.8);
+    return;
+  }
+  // asfalto (cortile, parcheggio, sottopasso, mezzanotte)
+  fill(ctx, th.a, ox, oy, W, H);
+  noise(ctx, rng, ox, oy, W, H, [th.b, shade(th.a, 0.85), shade(th.a, 1.14)], 0.22);
+  for (let i = 0; i < 12; i++) {
+    let x = rng.range(20, W - 20);
+    let y = rng.range(20, H - 20);
+    for (let k = 0; k < 22; k++) {
+      fill(ctx, shade(th.a, 0.7), ox + x, oy + y, 1, 1);
+      x += rng.range(-1, 2);
+      y += rng.range(-1, 1.5);
+    }
+  }
+  for (let i = 0; i < 5; i++) fill(ctx, shade(th.a, 0.88), ox + rng.range(30, W - 60), oy + rng.range(30, H - 40), rng.range(16, 34), rng.range(8, 14), 0.6);
+  if (p.id === 'parcheggio') {
+    // strisce dei posti auto
+    for (let x = 160; x < W - 140; x += 74) {
+      fill(ctx, 0xf4f4f4, ox + x, oy, 2, 40, 0.55);
+      fill(ctx, 0xf4f4f4, ox + x, oy + H - 40, 2, 40, 0.55);
+    }
+    // macchie d'olio
+    for (let i = 0; i < 6; i++) fill(ctx, 0x2a2c32, ox + rng.range(40, W - 40), oy + rng.range(40, H - 40), rng.range(8, 16), rng.range(4, 8), 0.6);
+  }
+  if (p.id === 'sottopasso') {
+    // ombre dei pilastri del cavalcavia e luce al neon a chiazze
+    for (let x = 0; x < W; x += 190) fill(ctx, 0x000000, ox + x, oy, 90, H, 0.08);
+    for (let i = 0; i < 4; i++) fill(ctx, 0x39e6ff, ox + 80 + i * 190, oy + H / 2 - 60, 40, 120, 0.05);
+  }
+  if (p.id === 'mezzanotte') {
+    // graffiti a terra al centro
+    for (let k = 0; k < 40; k++) fill(ctx, 0xff7ab8, ox + W / 2 - 70 + k * 3.5, oy + H / 2 + 62 + Math.sin(k * 0.6) * 4, 3, 3, 0.35);
+  }
+  if (p.id === 'cortile') {
+    // tombino e gessetti dei bambini (campana)
+    fill(ctx, 0x2e3036, ox + W / 2 - 9, oy + 40, 18, 18);
+    for (let i = 0; i < 4; i++) fill(ctx, 0x50535a, ox + W / 2 - 7, oy + 43 + i * 4, 14, 1);
+    for (let i = 0; i < 4; i++) {
+      fill(ctx, 0xf4f0e6, ox + 120 + i * 18, oy + H - 60, 16, 1, 0.5);
+      fill(ctx, 0xf4f0e6, ox + 120 + i * 18, oy + H - 44, 16, 1, 0.5);
+      fill(ctx, 0xf4f0e6, ox + 120 + i * 18, oy + H - 60, 1, 16, 0.5);
+    }
+  }
+}
+
+function streetSurroundings(ctx: CanvasRenderingContext2D, p: PitchDef, rng: Rng, W: number, H: number, M: number) {
+  const fh = p.height;
+  const win = (x: number, y: number, lit: boolean) => {
+    fill(ctx, 0x1a1a24, x, y, 12, 14);
+    fill(ctx, lit ? 0xffd88a : 0x3a5a7a, x + 1, y + 1, 10, 12);
+    fill(ctx, 0x1a1a24, x + 5, y + 1, 1, 12);
+  };
+  switch (p.id) {
+    case 'cortile': {
+      // facciate del palazzo con finestre, balconi e panni stesi
+      fill(ctx, 0xd9a86a, 0, 0, W, M - 18);
+      for (let y = 0; y < M - 18; y += 32) for (let x = 20; x < W - 20; x += 44) {
+        win(x, y + 6, false);
+        fill(ctx, 0x6a4a32, x - 3, y + 20, 18, 3);
+      }
+      for (let l = 0; l < 3; l++) {
+        const ly = 24 + l * 30;
+        fill(ctx, 0x30343f, 0, ly, W, 1);
+        for (let x = 30 + l * 17; x < W - 20; x += rng.range(28, 60)) fill(ctx, rng.pick([0xffffff, 0xe8443a, 0x2a7de1, 0xf2d24a, 0xff7ab8]), x, ly + 1, rng.range(6, 12), rng.range(6, 12));
+      }
+      fill(ctx, 0xc9965a, 0, M + fh + 16, W, H - M - fh - 16);
+      for (let x = 30; x < W - 30; x += 70) {
+        fill(ctx, 0x9a5a3a, x, M + fh + 30, 18, 14);
+        fill(ctx, 0x3e9a4a, x - 2, M + fh + 22, 22, 10);
+        fill(ctx, 0xe8443a, x + 6, M + fh + 24, 3, 3);
+      }
+      pixelText(ctx, 'VIA DEI PANNI', W / 2, H - 22, 0x6a4a32, 8);
+      break;
+    }
+    case 'parcheggio': {
+      fill(ctx, 0x3e4148, 0, 0, W, H);
+      noise(ctx, rng, 0, 0, W, H, [0x464951, 0x36383e], 0.08);
+      // auto parcheggiate fuori dal campo
+      for (let x = 20; x < W - 40; x += 70) {
+        const c = rng.pick([0xd8423c, 0x2a7de1, 0xe8e8e8, 0x2bb673, 0x30343f, 0xf2d24a]);
+        fill(ctx, c, x, 30, 50, 26);
+        fill(ctx, 0x9ad0ff, x + 10, 34, 30, 8);
+        fill(ctx, 0x1a1a24, x + 4, 54, 8, 4);
+        fill(ctx, 0x1a1a24, x + 38, 54, 8, 4);
+      }
+      // carrelli e lampioni
+      for (let x = 60; x < W; x += 220) {
+        fill(ctx, 0x50555c, x, H - 90, 4, 70);
+        fill(ctx, 0xfff3a0, x - 6, H - 94, 16, 5);
+        fill(ctx, 0xb8bec6, x + 30, H - 40, 18, 12);
+        fill(ctx, 0x1a1a24, x + 32, H - 26, 3, 3);
+        fill(ctx, 0x1a1a24, x + 44, H - 26, 3, 3);
+      }
+      pixelText(ctx, 'P  PARCHEGGIO', W / 2, 6, 0x2a7de1, 12);
+      break;
+    }
+    case 'mercato': {
+      fill(ctx, 0x9a8a70, 0, 0, W, H);
+      // bancarelle tutto intorno con tendoni a strisce
+      const stall = (x: number, y: number, c: number) => {
+        for (let k = 0; k < 60; k += 10) fill(ctx, k % 20 ? 0xffffff : c, x + k, y, 10, 12);
+        fill(ctx, 0x6a4a32, x, y + 12, 60, 14);
+        for (let k = 0; k < 8; k++) fill(ctx, rng.pick([0xe8443a, 0xff9a2a, 0x6ee05a, 0xf2d24a, 0x8a3fd0]), x + 3 + k * 7, y + 14, 5, 5);
+      };
+      for (let x = 10; x < W - 60; x += 76) stall(x, 34, rng.pick([0xe8443a, 0x2bb673, 0x2a7de1, 0xff9a2a]));
+      for (let x = 40; x < W - 60; x += 76) stall(x, M + fh + 30, rng.pick([0xe8443a, 0x2bb673, 0x2a7de1, 0xff9a2a]));
+      pixelText(ctx, 'MERCATO RIONALE', W / 2, 8, 0xffffff, 12);
+      break;
+    }
+    case 'sottopasso': {
+      fill(ctx, 0x1c1d24, 0, 0, W, H);
+      // muri di cemento pieni di graffiti, tubi al neon
+      fill(ctx, 0x2c2e36, 0, 0, W, M - 16);
+      for (let x = 0; x < W; x += 48) fill(ctx, 0x24262c, x, 0, 2, M - 16);
+      for (let i = 0; i < 10; i++) {
+        const gx = rng.range(10, W - 90);
+        const c = rng.pick([0xff3fa4, 0x39e6ff, 0xf2d24a, 0x6ee05a, 0xff7a1a, 0xffffff]);
+        for (let k = 0; k < 44; k++) fill(ctx, c, gx + k * 1.7, 30 + Math.sin(k * 0.45 + i) * 9 + rng.range(0, 6), 3, 3, 0.85);
+      }
+      for (let x = 40; x < W; x += 140) fill(ctx, 0xbff6ff, x, 8, 60, 3);
+      pixelText(ctx, 'NO LIMITS', W * 0.7, 52, 0xff3fa4, 12);
+      fill(ctx, 0x2c2e36, 0, M + fh + 14, W, H - M - fh - 14);
+      for (let x = 70; x < W; x += 140) fill(ctx, 0xbff6ff, x, H - 14, 60, 3);
+      break;
+    }
+    case 'oratorio': {
+      fill(ctx, 0x6a9a4a, 0, 0, W, H);
+      noise(ctx, rng, 0, 0, W, H, [0x5a8a3e, 0x7aaa56], 0.08);
+      // la chiesetta con il campanile
+      const cx = W / 2;
+      fill(ctx, 0xf0e4c8, cx - 90, 6, 180, M - 28);
+      fill(ctx, 0xc8503a, cx - 96, 0, 192, 10);
+      fill(ctx, 0x6a4a32, cx - 14, M - 60, 28, 38);
+      fill(ctx, 0xf0e4c8, cx + 100, 0, 30, M - 22);
+      fill(ctx, 0x3a2a1a, cx + 108, 14, 14, 16);
+      fill(ctx, 0xd8b040, cx + 112, 20, 6, 8);
+      for (const wx of [cx - 70, cx + 50]) win(wx, 30, false);
+      pixelText(ctx, 'ORATORIO S. ROCCO', cx, M - 82, 0x6a4a32, 8);
+      // alberi e altalene
+      for (let i = 0; i < 8; i++) {
+        const tx = 20 + i * (W / 8);
+        const ty = M + fh + 40;
+        fill(ctx, 0x5a3a24, tx + 8, ty + 10, 4, 16);
+        fill(ctx, 0x2e7a3a, tx, ty - 6, 20, 18);
+      }
+      break;
+    }
+    case 'lungomare': {
+      // mare in alto, passeggiata con palme in basso
+      for (let y = 0; y < M - 10; y++) fill(ctx, mix(0x1a5aa8, 0x3a9ad8, y / M), 0, y, W, 1);
+      for (let i = 0; i < 40; i++) fill(ctx, 0xffffff, rng.range(0, W - 12), rng.range(4, M - 20), rng.range(4, 12), 1, 0.6);
+      fill(ctx, 0xd8c08a, 0, M - 14, W, 14);
+      fill(ctx, 0xd8c08a, 0, M + fh, W, H - M - fh);
+      for (let x = 30; x < W; x += 110) {
+        fill(ctx, 0x8a5a32, x + 4, M + fh + 30, 4, 40);
+        for (let k = -3; k <= 3; k++) fill(ctx, 0x3e9a4a, x + 6 + k * 5, M + fh + 26 + Math.abs(k) * 2, 6, 4);
+      }
+      pixelText(ctx, 'LUNGOMARE', W / 2, H - 22, 0x1a5aa8, 10);
+      break;
+    }
+    case 'mezzanotte': {
+      // palazzi illuminati sullo sfondo e lucine tese sopra la gabbia
+      fill(ctx, 0x10121e, 0, 0, W, H);
+      for (let x = 0; x < W; x += 60) {
+        const bh = rng.range(40, M - 10);
+        fill(ctx, 0x1c1f30, x, M - 10 - bh, 56, bh);
+        for (let y = M - bh; y < M - 20; y += 16) for (let k = 6; k < 50; k += 14) if (rng.chance(0.4)) fill(ctx, 0xffd88a, x + k, y, 6, 8);
+      }
+      for (let x = 0; x < W; x += 8) fill(ctx, rng.pick([0xffd23f, 0xff7ab8, 0x39e6ff, 0x6ee05a]), x, 8 + Math.sin(x / 40) * 6, 2, 2);
+      pixelText(ctx, 'MEZZANOTTE', W / 2, M - 40, 0xff7ab8, 12);
+      fill(ctx, 0x1c1f30, 0, M + fh + 14, W, H - M - fh - 14);
+      for (let x = 0; x < W; x += 8) fill(ctx, rng.pick([0xffd23f, 0xff7ab8, 0x39e6ff]), x, H - 20 + Math.sin(x / 40) * 5, 2, 2);
+      break;
+    }
+  }
+}
+
+function streetBoards(ctx: CanvasRenderingContext2D, p: PitchDef, th: Theme, _rng: Rng, gT: number, gB: number) {
+  const W = p.width;
+  const H = p.height;
+  const ox = MARGIN;
+  const oy = MARGIN;
+  const bh = 14;
+  // muretto di mattoni/cemento in alto, visto un po' di fronte
+  fill(ctx, th.board, ox - 6, oy - bh, W + 12, bh);
+  for (let y = 0; y < bh; y += 4) for (let x = (y / 4) % 2 ? 0 : 6; x < W + 12; x += 12) fill(ctx, shade(th.board, 0.85), ox - 6 + x, oy - bh + y, 1, 4);
+  for (let y = 0; y < bh; y += 4) fill(ctx, shade(th.board, 0.85), ox - 6, oy - bh + y, W + 12, 1);
+  fill(ctx, th.boardHi, ox - 6, oy - bh, W + 12, 2);
+  // rete metallica sopra il muretto (gabbie)
+  if (p.id === 'lungomare' || p.id === 'mezzanotte' || p.id === 'parcheggio') {
+    for (let x = 0; x <= W; x += 6) fill(ctx, 0xc8ccd2, ox + x, oy - bh - 26, 1, 26, 0.45);
+    for (let y = 0; y < 26; y += 6) fill(ctx, 0xc8ccd2, ox - 6, oy - bh - 26 + y, W + 12, 1, 0.35);
+    for (let x = 0; x <= W; x += 80) fill(ctx, 0x50555c, ox + x - 2, oy - bh - 30, 4, 30);
+  }
+  // muri in basso e ai lati
+  fill(ctx, th.board, ox - 6, oy + H, W + 12, 8);
+  fill(ctx, th.boardHi, ox - 6, oy + H, W + 12, 2);
+  fill(ctx, th.board, ox - 6, oy, 6, gT);
+  fill(ctx, th.board, ox - 6, oy + gB, 6, H - gB);
+  fill(ctx, th.board, ox + W, oy, 6, gT);
+  fill(ctx, th.board, ox + W, oy + gB, 6, H - gB);
+  fill(ctx, th.boardHi, ox - 6, oy, 2, gT);
+  fill(ctx, th.boardHi, ox + W + 4, oy + gB, 2, H - gB);
+  // scritte sui muri
+  if (p.id === 'sottopasso') pixelText(ctx, 'STRADA', ox + W * 0.25, oy - bh + 3, th.boardHi, 8);
+}
+
+/** Muro, auto, bancarella o pilastro in campo: tetto visto dall'alto più la faccia davanti. */
+export function drawBlock(scene: Phaser.Scene, bl: Block, key: string): { dx: number; dy: number } {
+  const lift = Math.min(18, Math.round(bl.z * 0.32));
+  const w = bl.w + 2;
+  const h = bl.h + lift + 2;
+  if (!scene.textures.exists(key)) {
+    const { cv, ctx } = ctx2d(w, h);
+    const top = (c: number) => fill(ctx, c, 1, 1, bl.w, bl.h);
+    const front = (c: number) => fill(ctx, c, 1, 1 + bl.h, bl.w, lift);
+    const col = bl.color ?? 0x8a8d94;
+    switch (bl.kind) {
+      case 'auto': {
+        front(shade(col, 0.6));
+        top(col);
+        fill(ctx, 0x9ad0ff, 1 + bl.w * 0.22, 3, bl.w * 0.18, bl.h - 4);
+        fill(ctx, 0x9ad0ff, 1 + bl.w * 0.62, 3, bl.w * 0.14, bl.h - 4);
+        fill(ctx, shade(col, 1.2), 1 + bl.w * 0.4, 2, bl.w * 0.22, bl.h - 2);
+        fill(ctx, 0x1a1a24, 4, 1 + bl.h, 8, lift);
+        fill(ctx, 0x1a1a24, bl.w - 10, 1 + bl.h, 8, lift);
+        fill(ctx, 0xfff3a0, bl.w - 2, 1 + bl.h + 2, 3, 3);
+        break;
+      }
+      case 'bancarella': {
+        front(0x6a4a32);
+        for (let k = 0; k < 5; k++) fill(ctx, [0xe8443a, 0xff9a2a, 0x6ee05a, 0xf2d24a, 0x8a3fd0][k], 4 + k * (bl.w / 5), 1 + bl.h + 2, bl.w / 5 - 4, 4);
+        for (let x = 0; x < bl.w; x += 10) fill(ctx, (x / 10) % 2 ? 0xffffff : col, 1 + x, 1, Math.min(10, bl.w - x), bl.h);
+        fill(ctx, 0x000000, 1, 1 + bl.h - 2, bl.w, 2, 0.25);
+        break;
+      }
+      case 'cassonetto': {
+        front(shade(col, 0.6));
+        top(col);
+        fill(ctx, shade(col, 0.8), 1, 1 + bl.h / 2, bl.w, 1);
+        fill(ctx, 0xf4f4f4, 1 + bl.w / 2 - 4, 1 + bl.h + 2, 8, 3);
+        break;
+      }
+      case 'pilastro': {
+        front(0x70747e);
+        top(0xa8acb4);
+        fill(ctx, 0xffd23f, 1, 1 + bl.h + 2, bl.w, 2);
+        fill(ctx, 0x1a1a24, 1, 1 + bl.h + 4, bl.w, 2);
+        break;
+      }
+      case 'canestro': {
+        front(0x2a7de1);
+        top(0x5aa0f0);
+        fill(ctx, 0xffffff, 1, 1 + bl.h, bl.w, 2);
+        break;
+      }
+      case 'panchina': {
+        front(0x5a3a24);
+        top(0x9a6a42);
+        for (let x = 0; x < bl.w; x += 8) fill(ctx, 0x7a5232, 1 + x, 1, 1, bl.h);
+        break;
+      }
+      default: {
+        // muretto di mattoni
+        front(shade(0xb06a4a, 0.7));
+        top(0xc8a080);
+        for (let y = 0; y < bl.h; y += 6) fill(ctx, 0xa88262, 1, 1 + y, bl.w, 1);
+        for (let y = 0; y < lift; y += 4) for (let x = (y / 4) % 2 ? 0 : 5; x < bl.w; x += 10) fill(ctx, 0x7a4a32, 1 + x, 1 + bl.h + y, 1, 4);
+        fill(ctx, 0xff3fa4, 3, 1 + bl.h + 2, Math.min(bl.w - 4, 8), 3, 0.8);
+      }
+    }
+    // spigolo scuro
+    fill(ctx, 0x1a1222, 0, 0, w, 1, 0.6);
+    fill(ctx, 0x1a1222, 0, h - 1, w, 1, 0.6);
+    scene.textures.addCanvas(key, cv);
+  }
+  // il tetto si disegna sollevato di "lift" pixel: l'immagine parte più in alto del rettangolo in campo
+  return { dx: bl.x - 1, dy: bl.y - lift - 1 };
 }
