@@ -8,6 +8,10 @@ import { ATTRS, castFor, clubById, heroDef, npcTeam, ROCCO_LOOK, STORY, type Att
 import {
   heroTally, heroVote, makeHeadline, makeTalk, resultOf, trustAfter, TRUST_BENCH, HERO_IDX, type Headline, type Talk,
 } from './spogliatoio';
+import {
+  addHeat, afterMatchBody, bondLines, bodyMod, haggle, injuryHeadline, injuryLines, isFlagBearer, januaryChoice, lifeChoice, moveRival, newRival,
+  restDay, rivalBefore, rivalChoice, rivalDef, RIVAL_IDX, vitaRetireLines, fitnessOf, type ProInjury, type ProVita,
+} from './proVita';
 
 /**
  * "Diventa un mito" dopo la Coppa: la carriera da professionista.
@@ -42,6 +46,10 @@ export interface ProOffer {
   role: 'titolare' | 'rotazione';
   /** L'offerta della squadra attuale (rinnovo). */
   renew?: boolean;
+  /** Clausola: monete in più per ogni gol. */
+  goalBonus?: number;
+  /** Nella nuova squadra gioca il tuo rivale (amico). */
+  withRival?: boolean;
 }
 
 export interface ProSeasonLog {
@@ -57,7 +65,7 @@ export interface ProSeasonLog {
 
 export type ProPhase = 'league' | 'nazionale' | 'offers' | 'retired';
 
-export interface ProState {
+export interface ProState extends ProVita {
   season: number;
   age: number;
   club: string;
@@ -132,7 +140,16 @@ export function newPro(c: CareerState): ProState {
     cabinet: { scudetti: 0, cannoniere: 0, pallone: 0, nazionale: 0 },
     natGoals: 0,
     seen: [],
+    fitness: 100,
   };
+}
+
+/** Crea i pezzi nuovi della carriera (rivale, forma) nei salvataggi vecchi. */
+export function ensureVita(c: CareerState): ProState {
+  const p = c.pro!;
+  if (!p.rival) p.rival = newRival(p, PRO_LEAGUE, c.hero.name);
+  if (p.fitness === undefined) p.fitness = 100;
+  return p;
 }
 
 export function standings(p: ProState): { id: string; row: ProRow }[] {
@@ -213,9 +230,12 @@ export function proTeams(c: CareerState, p: ProState): { mine: TeamDef; opp: Tea
   if (c.perks.includes('leader')) {
     for (const pl of mine.players) for (const k of Object.keys(pl.stats) as (keyof PlayerDef['stats'])[]) pl.stats[k] += 0.04;
   }
-  mine.players[HERO_IDX] = heroDef(c, PRO_MAX_LEVEL);
+  mine.players[HERO_IDX] = bodyMod(heroDef(c, PRO_MAX_LEVEL), p);
   const oppId = opponentOf(p) ?? 'lupi';
   const opp = clubById(oppId, c.hero.name);
+  const rv = p.rival;
+  if (rv && rv.club === oppId && oppId !== p.club) opp.players[RIVAL_IDX] = rivalDef(rv, opp.players[RIVAL_IDX], p.season);
+  if (rv && rv.club === p.club) mine.players[RIVAL_IDX] = rivalDef(rv, mine.players[RIVAL_IDX], p.season);
   if (oppId === p.rocco && p.club !== p.rocco && !roccoOut(p)) {
     const r = opp.players[HERO_IDX];
     opp.players[HERO_IDX] = { ...r, name: 'Ferraro', number: 10, look: ROCCO_LOOK, stats: { ...r.stats, shot: r.stats.shot + 0.08, speed: r.stats.speed + 0.04 } };
@@ -253,7 +273,7 @@ export function proLaunch(c: CareerState, fixKits: (h: TeamDef, a: TeamDef) => T
   const nat = p.phase === 'nazionale';
   let startScore: [number, number] | undefined;
   let dur = nat ? 180 : PRO_DURATION;
-  let hud = nat ? 'VINCI LA FINALE DELLE NAZIONI' : 'GIOCA BENE: PRENDITI UN VOTO ALTO';
+  let hud = nat ? 'VINCI LA FINALE DELLE NAZIONI' : p.injury ? 'GIOCHI ACCIACCATO: OCCHIO ALLA RICADUTA' : p.rival && opponentOf(p) === p.rival.club && p.rival.club !== p.club ? `SFIDA A ${p.rival.name.toUpperCase()}: BATTILO` : 'GIOCA BENE: PRENDITI UN VOTO ALTO';
   if (!nat && isBench(c)) {
     if (!p.bench || p.bench.round !== p.round) {
       const orig = clubById(p.club, c.hero.name);
@@ -336,6 +356,14 @@ export interface ProReport {
   /** Fine stagione: premi vinti. */
   seasonEnd?: { pos: number; prizes: string[]; nazionale: boolean };
   natWon?: boolean;
+  /** Infortunio nuovo o ricaduta dopo la partita. */
+  injury?: ProInjury;
+  relapse?: boolean;
+  healed?: boolean;
+  /** Monete dei bonus gol del contratto (già dentro salary). */
+  goalBonus?: number;
+  /** Racconto dopo la partita (infortuni, rivale), prima della fine stagione. */
+  story: Line[];
 }
 
 function prizesOf(p: ProState): string[] {
@@ -346,7 +374,8 @@ function prizesOf(p: ProState): string[] {
     out.push('SCUDETTO');
     p.cabinet.scudetti++;
   }
-  if (p.goals >= 7) {
+  // capocannoniere: 7 gol bastano sempre; sotto, devi battere il tuo rivale
+  if (p.goals >= 7 || (p.goals >= 4 && p.goals > (p.rival?.seasonGoals ?? 99))) {
     out.push('CAPOCANNONIERE');
     p.cabinet.cannoniere++;
   }
@@ -357,9 +386,38 @@ function prizesOf(p: ProState): string[] {
   return out;
 }
 
+/** Le altre partite della giornata (e i gol del rivale se non gioca contro di te). */
+function closeRound(c: CareerState, a: number, b: number, rivalPlayed: boolean): ProReport['seasonEnd'] {
+  const p = c.pro!;
+  const opp = opponentOf(p)!;
+  addResult(p.table, p.club, opp, a, b);
+  const rng = new Rng(p.season * 977 + p.round * 131 + 3);
+  for (const [h, w] of p.fixtures[p.round]) {
+    if (h === p.club || w === p.club) continue;
+    const d = teamById(h).stars - teamById(w).stars;
+    addResult(p.table, h, w, poisson(rng, Math.max(0.4, 1.6 + d * 0.35)), poisson(rng, Math.max(0.4, 1.4 - d * 0.35)));
+  }
+  if (p.rival && !rivalPlayed) p.rival.seasonGoals += poisson(rng, p.rival.style === 'bomber' ? 0.95 : p.rival.style === 'funambolo' ? 0.75 : 0.45);
+  p.round++;
+  p.bench = undefined;
+  if (p.round < PRO_ROUNDS) return undefined;
+  const pos = position(p);
+  const prizes = prizesOf(p);
+  p.reputation = Math.min(120, p.reputation + prizes.length * 5 + (pos <= 3 ? 2 : 0));
+  p.log.push({ season: p.season, age: p.age, club: p.club, apps: p.apps, goals: p.goals, avg: avgVote(p.votes), pos, prizes });
+  // l'estate guarisce tutto
+  p.injury = undefined;
+  p.fitness = 100;
+  p.risk = 0;
+  const nazionale = avgVote(p.votes) >= 6.8 || p.reputation >= 50;
+  p.phase = nazionale ? 'nazionale' : 'offers';
+  if (!nazionale) p.offers = makeOffers(p);
+  return { pos, prizes, nazionale };
+}
+
 /** Applica una partita della carriera da pro. */
 export function applyProResult(c: CareerState, out: MatchOutcome): ProReport {
-  const p = c.pro!;
+  const p = ensureVita(c);
   const vote = heroVote(out);
   const t = heroTally(out);
   const res = resultOf(out);
@@ -377,8 +435,9 @@ export function applyProResult(c: CareerState, out: MatchOutcome): ProReport {
   const headline = makeHeadline(c.hero.name, mineName, oppName, vote, t, res, out.result.score, p.season * 31 + p.round * 7 + goals);
   c.news = [headline, ...(c.news ?? [])].slice(0, 6);
   const repGain = Math.max(0, vote - 6) * 1.5 + goals * 0.8 + (res === 'w' ? 0.5 : 0);
-  const salary = p.salary;
-  const rep: ProReport = { vote, goals, res, points, salary, rep: Math.round(repGain * 10) / 10, trust: c.trust - before, fromBench, headline };
+  const bonus = p.phase === 'league' ? goals * (p.goalBonus ?? 0) : 0;
+  const salary = p.salary + bonus;
+  const rep: ProReport = { vote, goals, res, points, salary, rep: Math.round(repGain * 10) / 10, trust: c.trust - before, fromBench, headline, story: [], goalBonus: bonus || undefined };
 
   if (p.phase === 'nazionale') {
     p.natGoals += goals;
@@ -399,31 +458,96 @@ export function applyProResult(c: CareerState, out: MatchOutcome): ProReport {
   p.apps++;
   p.votes.push(vote);
   p.reputation = Math.min(120, p.reputation + repGain);
-  // la nostra partita e le altre della giornata
   const [a, b] = out.result.score;
   const opp = opponentOf(p)!;
-  addResult(p.table, p.club, opp, a, b);
-  const rng = new Rng(p.season * 977 + p.round * 131 + 3);
-  for (const [h, w] of p.fixtures[p.round]) {
-    if (h === p.club || w === p.club) continue;
-    const d = teamById(h).stars - teamById(w).stars;
-    addResult(p.table, h, w, poisson(rng, Math.max(0.4, 1.6 + d * 0.35)), poisson(rng, Math.max(0.4, 1.4 - d * 0.35)));
+
+  // il rivale: scontro diretto o compagno di squadra
+  const rv = p.rival!;
+  const vsRival = rv.club === opp && opp !== p.club;
+  const rivalTally = vsRival ? out.tally.players[1]?.[RIVAL_IDX] : rv.club === p.club ? out.tally.players[0]?.[RIVAL_IDX] : undefined;
+  const hardGame = vsRival && rv.heat >= 60;
+  if (rivalTally) rv.seasonGoals += rivalTally.goals;
+  if (vsRival) {
+    rv.met++;
+    rv[res]++;
+    rv.myGoals += goals;
+    rv.hisGoals += rivalTally?.goals ?? 0;
+    const bond = addHeat(rv, res === 'w' ? 6 : res === 'l' ? 3 : 0);
+    if (bond) rep.story.push(...bondLines(rv));
   }
-  p.round++;
-  p.bench = undefined;
+
+  // il fisico: stanchezza, infortuni, ricadute
+  let nameSeed = 0;
+  for (const ch of c.hero.name) nameSeed = (nameSeed * 31 + ch.charCodeAt(0)) >>> 0;
+  const body = afterMatchBody(p, nameSeed + c.apps * 7919 + p.season * 5003 + p.round * 211 + goals * 17 + Math.round(vote * 10), !fromBench, hardGame);
+  rep.injury = body.injury;
+  rep.relapse = body.relapse;
+  rep.healed = body.healed;
+  if (body.injury) {
+    c.news = [injuryHeadline(c.hero.name, body.injury, !!body.relapse), ...c.news].slice(0, 6);
+    if (hardGame && !body.relapse) rep.story.push({ who: 'sara', text: `Entrataccia di ${rv.name} su {nome}! L'arbitro estrae il giallo, ma il danno è fatto.` });
+    rep.story.push(...injuryLines(body.injury, !!body.relapse));
+  } else if (body.healed) {
+    rep.story.push({ who: 'medico', text: 'Ce l\'hai fatta, {nome}: hai stretto i denti e il muscolo ha tenuto. Sei guarito. Ma non abituarti.' });
+  }
+
+  rep.seasonEnd = closeRound(c, a, b, !!rivalTally);
   c.talk = makeTalk(vote, goals, res, fromBench, p.round + p.season + goals, { who: 'mister', name: coachOf(p.club) });
 
-  if (p.round >= PRO_ROUNDS) {
-    const pos = position(p);
-    const prizes = prizesOf(p);
-    p.reputation = Math.min(120, p.reputation + prizes.length * 5 + (pos <= 3 ? 2 : 0));
-    p.log.push({ season: p.season, age: p.age, club: p.club, apps: p.apps, goals: p.goals, avg: avgVote(p.votes), pos, prizes });
-    const nazionale = avgVote(p.votes) >= 6.8 || p.reputation >= 50;
-    p.phase = nazionale ? 'nazionale' : 'offers';
-    if (!nazionale) p.offers = makeOffers(p);
-    rep.seasonEnd = { pos, prizes, nazionale };
-  }
+  // una scelta dopo la giornata: rivale, mercato di gennaio o vita fuori dal campo
+  if (!rep.seasonEnd) {
+    p.choice = undefined;
+    if (vsRival && !rv.bond) p.choice = rivalChoice(p, res);
+    else if (p.round === 3 && p.reputation >= 30 && !p.seen.includes(`gennaio${p.season}`)) {
+      p.seen.push(`gennaio${p.season}`);
+      p.choice = januaryChoice(p, PRO_LEAGUE);
+    }
+    p.choice = p.choice ?? lifeChoice(p);
+  } else p.choice = undefined;
   return rep;
+}
+
+/**
+ * Salti la giornata (infortunio o turno di riposo): la squadra gioca senza di te.
+ * Restituisce il punteggio e l'eventuale fine stagione.
+ */
+export function skipRound(c: CareerState): { score: [number, number]; opp: string; seasonEnd?: ProReport['seasonEnd'] } {
+  const p = ensureVita(c);
+  const opp = opponentOf(p)!;
+  const rng = new Rng(p.season * 4447 + p.round * 59 + 11);
+  const d = teamById(p.club).stars - 0.6 - teamById(opp).stars;
+  const score: [number, number] = [poisson(rng, Math.max(0.4, 1.4 + d * 0.35)), poisson(rng, Math.max(0.4, 1.3 - d * 0.35))];
+  const wasInjured = !!p.injury;
+  restDay(p);
+  // fuori per scelta (non per infortunio): il mister ti toglie un po' di fiducia
+  if (!wasInjured) c.trust = Math.max(0, (c.trust ?? 60) - 3);
+  const seasonEnd = closeRound(c, score[0], score[1], false);
+  if (!seasonEnd) {
+    p.choice = undefined;
+    if (p.round === 3 && p.reputation >= 30 && !p.seen.includes(`gennaio${p.season}`)) {
+      p.seen.push(`gennaio${p.season}`);
+      p.choice = januaryChoice(p, PRO_LEAGUE);
+    }
+  }
+  return { score, opp, seasonEnd };
+}
+
+/** Racconto della giornata saltata. */
+export function skipLines(c: CareerState, r: ReturnType<typeof skipRound>): Line[] {
+  const p = c.pro!;
+  const club = teamById(p.club).name;
+  const opp = teamById(r.opp).name;
+  const [a, b] = r.score;
+  const lines: Line[] = [
+    { who: 'sara', text: `Senza {nome} in campo, ${club} ${a > b ? 'vince' : a < b ? 'perde' : 'pareggia'} ${a}-${b} contro ${opp}.` },
+  ];
+  if (p.injury) lines.push({ who: 'medico', text: `Ancora ${p.injury.left} giornat${p.injury.left > 1 ? 'e' : 'a'} di stop, {nome}. Stiamo andando bene.` });
+  else if (!r.seasonEnd) lines.push({ who: 'medico', text: 'Recupero completato. Sei pronto per tornare in campo, {nome}.' });
+  if (r.seasonEnd) {
+    const fake = { seasonEnd: r.seasonEnd } as ProReport;
+    lines.push(...proSeasonEnd(c, fake));
+  }
+  return lines;
 }
 
 /** Offerte di mercato di fine stagione (più fama = squadre più forti). */
@@ -439,11 +563,29 @@ export function makeOffers(p: ProState): ProOffer[] {
       club: id,
       salary: Math.round(10 + st * 4 + p.reputation / 4),
       role: p.reputation / 20 + 1.5 >= st ? 'titolare' : 'rotazione',
+      goalBonus: rng.next() < 0.5 ? 2 + Math.floor(rng.next() * 3) : undefined,
     });
   }
+  // il rivale amico ti vuole con sé
+  const rv = p.rival;
+  if (rv?.bond === 'amici' && rv.club !== p.club && !out.some((o) => o.club === rv.club)) {
+    const st = teamById(rv.club).stars;
+    out.push({ club: rv.club, salary: Math.round(8 + st * 4 + p.reputation / 4), role: 'titolare', withRival: true });
+  }
   const avg = avgVote(p.votes);
-  out.unshift({ club: p.club, salary: Math.round(p.salary + (avg >= 6.5 ? 5 : 0) + p.reputation / 10), role: avg >= 6.3 ? 'titolare' : 'rotazione', renew: true });
+  const flag = (p.loyalty ?? 0) >= 2 ? 4 : 0; // premio fedeltà
+  out.unshift({ club: p.club, salary: Math.round(p.salary + (avg >= 6.5 ? 5 : 0) + p.reputation / 10 + flag), role: avg >= 6.3 ? 'titolare' : 'rotazione', renew: true, goalBonus: p.goalBonus });
+  p.haggled = false;
   return out;
+}
+
+/** Max prova a strappare di più: alcune offerte salgono, qualcuna può saltare. */
+export function haggleOffers(c: CareerState): string {
+  const p = c.pro!;
+  if (p.haggled || p.phase !== 'offers') return '';
+  const r = haggle(p, p.offers);
+  p.offers = r.offers;
+  return r.text;
 }
 
 /** Firma un contratto e parte la nuova stagione. */
@@ -453,6 +595,9 @@ export function signOffer(c: CareerState, o: ProOffer) {
   p.club = o.club;
   p.salary = o.salary;
   p.role = o.role;
+  p.goalBonus = o.goalBonus;
+  p.loyalty = moved ? 0 : (p.loyalty ?? 0) + 1;
+  if (moved && p.log.length && p.log[p.log.length - 1].club !== o.club) (p.flags = p.flags ?? []).push('cambio');
   c.trust = o.role === 'titolare' ? 65 : 48;
   newSeason(c);
   if (moved) p.seen = p.seen.filter((s) => !s.startsWith('arrivo'));
@@ -471,6 +616,9 @@ function newSeason(c: CareerState) {
   p.offers = [];
   p.phase = 'league';
   p.bench = undefined;
+  p.choice = undefined;
+  p.injury = undefined;
+  p.fitness = 100;
   // dopo i 31 anni il fisico cala: si perde un livello di velocità a stagione
   if (p.age >= 32 && c.attrs.speed > 0) c.attrs.speed--;
   // Rocco ogni tanto cambia squadra
@@ -478,6 +626,8 @@ function newSeason(c: CareerState) {
     const others = PRO_LEAGUE.filter((id) => id !== p.rocco);
     p.rocco = others[p.season % others.length];
   }
+  ensureVita(c);
+  moveRival(p, PRO_LEAGUE);
 }
 
 export function retire(c: CareerState) {
@@ -499,7 +649,7 @@ export { ATTRS };
 
 /** Dialoghi prima della partita: eventi della stagione, rivale, panchina. */
 export function proBefore(c: CareerState): Line[] {
-  const p = c.pro!;
+  const p = ensureVita(c);
   const club = teamById(p.club).name;
   const lines: Line[] = [];
   const once = (id: string, l: Line[]) => {
@@ -534,10 +684,23 @@ export function proBefore(c: CareerState): Line[] {
       if (p.age === RETIRE_AGE) lines.push({ who: 'max', text: 'Trent\'anni, {nome}. Quando vorrai appendere le scarpe al chiodo, basta un cenno.' });
     }
   }
+  if (p.injury) {
+    lines.push(
+      { who: 'medico', text: `Non sei guarito, {nome}. ${p.injury.name}: se forzi, la ricaduta è dietro l'angolo.` },
+      { who: 'hero', text: 'Lo so, dottoressa. Ma questa partita non me la perdo.' },
+    );
+  } else if (fitnessOf(p) < 45 && p.round > 0) {
+    lines.push({ who: 'medico', text: 'Hai le gambe pesanti, {nome}. Sei stanco e il rischio di farti male sale. Pensaci.' });
+  }
   if (isBench(c)) {
     lines.push({ who: 'mister', text: pickLine(p, ['Oggi parti dalla panchina. Ti butto dentro nel secondo tempo: fatti trovare pronto.', 'In panchina, {nome}. Le ultime prestazioni non mi hanno convinto. Entri dopo.']) });
   }
-  if (opp === p.rocco && p.club !== p.rocco && !roccoOut(p)) {
+  const rv = p.rival!;
+  const rivalDay = (rv.club === opp && opp !== p.club) || (rv.club === p.club && !p.seen.includes(`rivcomp${p.season}`));
+  if (rivalDay) lines.push(...rivalBefore(p, club));
+  if (rivalDay && rv.club === opp) {
+    // giornata del rivale: niente altre chiacchiere
+  } else if (opp === p.rocco && p.club !== p.rocco && !roccoOut(p)) {
     lines.push(
       { who: 'rocco', text: pickLine(p, [`Ci risiamo, {nome}. ${club} contro ${oppName}, e stavolta vinco io.`, 'Ancora tu? Pensavo ti fossi ritirato. Ah no, quello sarò io a farlo fare a te.', 'Dal campetto alla Serie A e sei ancora lento come allora.']) },
       { who: 'hero', text: pickLine(p, ['Parla meno e corri di più, Rocco.', 'La gabbia te la ricordi? Finisce uguale.', 'Ti aspetto in campo.']) },
@@ -696,6 +859,12 @@ export function proSeasonEnd(c: CareerState, r: ProReport): Line[] {
   if (e.prizes.includes('SCUDETTO')) lines.push({ who: 'sara', text: `${club} CAMPIONE DI SERIE A PIXEL! E {nome} è il simbolo di questa squadra!` });
   else lines.push({ who: 'sara', text: `Il campionato si chiude con ${club} al ${e.pos}° posto.` });
   if (e.prizes.includes('CAPOCANNONIERE')) lines.push({ who: 'sara', text: `${p.goals} gol: {nome} è il capocannoniere del torneo!` });
+  const rv = p.rival;
+  if (rv) {
+    if (rv.seasonGoals > p.goals) lines.push({ who: 'rivale', text: `${rv.seasonGoals} gol io, ${p.goals} tu. La corsa al gol l'ho vinta io, {nome}. Segnatelo.` });
+    else if (e.prizes.includes('CAPOCANNONIERE') && rv.seasonGoals > 0) lines.push({ who: 'sara', text: `${rv.name} si ferma a ${rv.seasonGoals} gol: la corsa al titolo di bomber la vince {nome}.` });
+  }
+  if (isFlagBearer(p)) lines.push({ who: 'nonno', text: 'In città ormai ti chiamano "la bandiera". Sai quanti ragazzini hanno la tua maglia?' });
   if (e.prizes.includes('PALLONE D\'ORO PIXEL')) lines.push({ who: 'nonno', text: 'Il Pallone d\'Oro Pixel! Lo metto in vetrina, vicino al pallone vecchio. Stanno bene insieme.' });
   if (e.nazionale) lines.push({ who: 'max', text: 'Non andare in vacanza: c\'è una chiamata dalla Nazionale.' });
   else lines.push({ who: 'max', text: 'Il mercato è aperto. Vediamo chi ti vuole.' });
@@ -712,7 +881,7 @@ export type { Talk };
 
 /** Personaggi dei dialoghi della carriera da pro. */
 export function proCast(c: CareerState): Record<Exclude<CharId, 'title'>, CastMember> {
-  const p = c.pro!;
+  const p = ensureVita(c);
   const base = castFor(c, STORY.length - 1);
   const { mine, opp } = proTeams(c, p);
   const roccoTeam = p.club === p.rocco ? mine : clubById(p.rocco, c.hero.name);
@@ -721,6 +890,7 @@ export function proCast(c: CareerState): Record<Exclude<CharId, 'title'>, CastMe
     ...base,
     hero: { ...base.hero, team: mine, def: heroDef(c, PRO_MAX_LEVEL) },
     rocco: { ...base.rocco, team: opponentOf(p) === p.rocco ? opp : roccoTeam },
+    rivale: rivalCast(c, p, base.rivale),
     mister: p.phase === 'nazionale' ? { ...base.mister, name: 'Il C.T.' } : { ...base.mister, name: coach, team: npcTeam('m', mine.colors.shirt, mine.colors.shirt2, 'half') },
   };
 }
@@ -745,14 +915,23 @@ export function proRetireLines(c: CareerState): Line[] {
     lines.push(
       { who: 'rocco', text: 'Va bene, lo ammetto. Sei stato il più forte. Contento? ...Mi mancherai, {nome}.' },
       { who: 'nonno', text: 'Il campetto dietro casa adesso ha il tuo nome. Stavolta la targa l\'hanno messa davvero.' },
+      ...vitaRetireLines(p, teamById(p.club).name),
       { who: 'title', text: `SEI DIVENTATO\nUN MITO` },
     );
   } else {
     lines.push(
       { who: 'nonno', text: 'Non è il numero di coppe che conta. È che ogni volta che giocavi, la gente sorrideva.' },
+      ...vitaRetireLines(p, teamById(p.club).name),
       { who: 'hero', text: 'Nonno... il pallone vecchio ce l\'hai ancora? Ho qualche nipote da allenare.' },
       { who: 'title', text: `FINE CARRIERA\n${st.name}` },
     );
   }
   return lines;
+}
+
+function rivalCast(c: CareerState, p: ProState, fallback: CastMember): CastMember {
+  const r = p.rival;
+  if (!r) return fallback;
+  const team = clubById(r.club, c.hero.name);
+  return { name: `${r.first} ${r.name}`, team, def: rivalDef(r, team.players[RIVAL_IDX], p.season) };
 }

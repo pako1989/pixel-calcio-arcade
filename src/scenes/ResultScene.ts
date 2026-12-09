@@ -353,11 +353,13 @@ export class ResultScene extends Phaser.Scene {
         { text: nat ? 'FINALE DELLE NAZIONI' : `STAGIONE ${md.season} · GIORNATA ${md.round + 1}${rep.fromBench ? ' · DALLA PANCHINA' : ''}`, color: '#8a8fb0' },
         { text: `Voto di ${c.hero.name}: ${rep.vote}   ·   Gol: ${rep.goals}`, color: rep.vote >= 7 ? '#5be37d' : rep.vote < 6 ? '#ff9a9a' : '#ffffff' },
         { text: `Fiducia del mister ${rep.trust >= 0 ? '+' : ''}${rep.trust}   ·   Fama +${rep.rep}`, color: '#3fd0ff' },
-        { text: `+${rep.points} punti abilità   ·   ingaggio +${rep.salary} monete`, color: '#ffd23f' },
+        { text: `+${rep.points} punti abilità   ·   ingaggio +${rep.salary} monete${rep.goalBonus ? ` (bonus gol ${rep.goalBonus})` : ''}`, color: '#ffd23f' },
       ];
+      if (rep.injury) lines.push({ text: rep.relapse ? `RICADUTA: ${rep.injury.name}, fuori ${rep.injury.left} giornate` : `INFORTUNIO: ${rep.injury.name}, fuori ${rep.injury.left} giornat${rep.injury.left > 1 ? 'e' : 'a'}`, color: '#ff5a5a' });
+      else if (rep.healed) lines.push({ text: 'Hai stretto i denti: sei guarito!', color: '#5be37d' });
       if (rep.seasonEnd) lines.push({ text: `Fine stagione: ${rep.seasonEnd.pos}° posto${rep.seasonEnd.prizes.length ? ' · ' + rep.seasonEnd.prizes.join(', ') : ''}`, color: '#ff7ab8' });
       if (nat) lines.push({ text: rep.natWon ? 'Campioni delle Nazioni!' : 'La Selezione del Mondo vince la finale', ok: !!rep.natWon });
-      const after = rep.seasonEnd ? proSeasonEnd(c, rep) : nat ? [{ who: 'sara' as const, text: rep.natWon ? 'LA NAZIONALE PIXEL È CAMPIONE! {nome} alza la coppa sotto il cielo dello stadio!' : 'Finale persa, ma che orgoglio vedere {nome} con la maglia della Nazionale.' }] : [];
+      const after = rep.seasonEnd ? [...rep.story, ...proSeasonEnd(c, rep)] : rep.story.length ? rep.story : nat ? [{ who: 'sara' as const, text: rep.natWon ? 'LA NAZIONALE PIXEL È CAMPIONE! {nome} alza la coppa sotto il cielo dello stadio!' : 'Finale persa, ma che orgoglio vedere {nome} con la maglia della Nazionale.' }] : [];
       return {
         title: nat ? (rep.natWon ? 'CAMPIONI!' : 'FINALE PERSA') : rep.res === 'w' ? 'VITTORIA!' : rep.res === 'l' ? 'SCONFITTA' : 'PAREGGIO',
         titleColor: rep.res === 'w' ? '#ffd23f' : rep.res === 'l' ? '#ff5a5a' : '#ffffff',

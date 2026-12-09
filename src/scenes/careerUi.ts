@@ -1,10 +1,11 @@
 import Phaser from 'phaser';
 import { button, COLORS, panel, shadowTxt, txt } from '../ui/ui';
-import { save } from '../save/storage';
+import { progressOf, save } from '../save/storage';
 import { frameIndex, makePlayerSheet } from '../gfx/sprites';
 import { teamById } from '../data/teams';
 import { castFor, fillName, type CareerState } from '../modes/career';
-import { proCast, standings, statusOf, type ProState } from '../modes/pro';
+import { ensureVita, proCast, standings, statusOf, type ProState } from '../modes/pro';
+import { applyFx, fitnessOf, flagCount, heatLabel, rivalRecord, STYLE_LABEL, type Fx } from '../modes/proVita';
 import { trustLabel } from '../modes/spogliatoio';
 import { sfx } from '../audio/sfx';
 
@@ -215,4 +216,119 @@ export function fameRow(scene: Phaser.Scene, g: Phaser.GameObjects.Graphics, x: 
   txt(scene, x, y, 'FAMA', 6, '#ffffff').setOrigin(0, 0.5);
   meter(scene, g, x + 56, y, w - 150, Math.min(100, p.reputation), Phaser.Display.Color.HexStringToColor(st.color).color);
   txt(scene, x + w, y, st.name, 6, st.color).setOrigin(1, 0.5);
+}
+
+// ---------------------------------------------------------------- scelte
+
+function fxText(fx: Fx): { text: string; bad: boolean } {
+  const out: string[] = [];
+  let bad = false;
+  const sign = (n: number) => (n > 0 ? '+' : '') + n;
+  if (fx.move) out.push('NUOVA SQUADRA');
+  if (fx.trust) (out.push(`fiducia ${sign(fx.trust)}`), fx.trust < 0 && (bad = true));
+  if (fx.rep) out.push(`fama ${sign(fx.rep)}`);
+  if (fx.fit) (out.push(`fisico ${sign(fx.fit)}`), fx.fit < 0 && (bad = true));
+  if (fx.points) out.push(`+${fx.points} punto abilità`);
+  if (fx.coins) out.push(`+${fx.coins} monete`);
+  if (fx.salary) out.push(`ingaggio ${fx.salary}`);
+  if (fx.heat) out.push(fx.heat > 0 ? 'rivalità +' : 'rivalità -');
+  if (fx.risk) (out.push('rischio infortunio +'), (bad = true));
+  return { text: out.join('  ·  '), bad };
+}
+
+/** Scelta fuori dal campo: mercato di gennaio, rivale, vita da campione. */
+export function choiceOverlay(scene: Phaser.Scene, c: CareerState, done: () => void) {
+  const ch = c.pro!.choice!;
+  const w = Math.min(480, scene.scale.width - 24);
+  const { c: box, x, y } = overlay(scene, w, 250, 0xffd23f);
+  const cast = proCast(c);
+  const who = cast[ch.who];
+  const key = `choice_${ch.who}`;
+  makePlayerSheet(scene, key, who.team, who.def);
+  const img = scene.add.image(x + 44, y + 104, key, frameIndex('down', 'idle')).setScale(4).setOrigin(0.5, 1);
+  box.add(img);
+  scene.tweens.add({ targets: img, y: img.y - 3, duration: 500, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+  box.add(shadowTxt(scene, x + w / 2 + 30, y + 18, ch.title, 8, '#ffd23f').c);
+  box.add(txt(scene, x + 44, y + 116, who.name.toUpperCase(), 6, '#3fd0ff'));
+  const body = txt(scene, x + 92, y + 38, fillName(ch.text, c.hero.name), 6, '#ffffff', { wordWrap: { width: w - 106 }, lineSpacing: 6 }).setOrigin(0, 0);
+  box.add(body);
+  const buttons: Phaser.GameObjects.Container[] = [];
+  const n = ch.options.length;
+  ch.options.forEach((o, i) => {
+    const b = button(scene, x + w / 2, y + 250 - 26 - (n - i) * 28 + 4, w - 40, 22, o.label, () => {
+      let coins = 0;
+      save((s) => {
+        const cc = s.career;
+        if (!cc?.pro?.choice || cc.pro.choice.id !== ch.id) return;
+        cc.pro.choice = undefined;
+        coins = applyFx(cc, cc.pro, o.fx);
+        if (coins) progressOf().coins += coins;
+      });
+      sfx.select();
+      for (const bb of buttons) bb.destroy();
+      body.setText(fillName(o.reply, c.hero.name));
+      const f = fxText(o.fx);
+      box.add(txt(scene, x + w / 2, y + 160, f.text, 6, f.bad ? '#ff9a9a' : '#5be37d', { wordWrap: { width: w - 30 }, align: 'center' }));
+      closeBtn(scene, box, x + w / 2, y + 212, 'OK', done);
+    }, { size: 6, color: i === 0 ? 0x2f6fd0 : i === 1 ? 0x8a3fd0 : 0x6a4a2a });
+    buttons.push(b.c);
+    box.add(b.c);
+  });
+}
+
+// ---------------------------------------------------------------- rivali
+
+/** Scheda dei rivali: il ragazzo prodigio e Rocco. */
+export function rivalsOverlay(scene: Phaser.Scene, c: CareerState) {
+  const p = ensureVita(c);
+  const r = p.rival!;
+  const w = Math.min(460, scene.scale.width - 24);
+  const { c: box, g, x, y } = overlay(scene, w, 276, 0xff5a5a);
+  box.add(shadowTxt(scene, x + w / 2, y + 18, 'RIVALI', 16, '#ff9a9a').c);
+  const cast = proCast(c);
+  makePlayerSheet(scene, 'riv_card', cast.rivale.team, cast.rivale.def);
+  g.fillStyle(0x0d0a1a, 0.8).fillRect(x + 12, y + 36, w - 24, 120);
+  box.add(scene.add.image(x + 50, y + 128, 'riv_card', frameIndex('down', 'idle')).setScale(4).setOrigin(0.5, 1));
+  const t = teamById(r.club);
+  const hl = heatLabel(r.heat);
+  const lx = x + 96;
+  box.add(txt(scene, lx, y + 48, `${r.first} ${r.name}`.toUpperCase() + `  N. ${r.number}`, 8, '#ffffff').setOrigin(0, 0.5));
+  box.add(txt(scene, lx, y + 66, `${STYLE_LABEL[r.style]} · ${r.club === p.club ? 'TUO COMPAGNO' : t.name}`, 6, '#8a8fb0').setOrigin(0, 0.5));
+  box.add(txt(scene, lx, y + 84, `Scontri diretti: ${rivalRecord(r)}`, 6, '#d8dcf0').setOrigin(0, 0.5));
+  box.add(txt(scene, lx, y + 100, `Gol in stagione: lui ${r.seasonGoals} · tu ${p.goals}`, 6, r.seasonGoals > p.goals ? '#ff9a9a' : '#5be37d').setOrigin(0, 0.5));
+  // termometro: da amici (verde) a nemici (rosso)
+  const mw = w - 130;
+  const mx = lx;
+  const my = y + 122;
+  for (let k = 0; k < 10; k++) {
+    const col = [0x5be37d, 0x5be37d, 0x9be37d, 0x9be37d, 0xffd23f, 0xffd23f, 0xff9a9a, 0xff9a9a, 0xff5a5a, 0xff5a5a][k];
+    const on = Math.round((r.heat + 100) / 20) > k;
+    g.fillStyle(0x1a1222).fillRect(mx + k * (mw / 10) - 1, my - 5, mw / 10 - 1, 10);
+    g.fillStyle(on ? col : 0x2e3250).fillRect(mx + k * (mw / 10), my - 4, mw / 10 - 3, 8);
+  }
+  box.add(txt(scene, mx, my + 16, 'AMICI', 6, '#5be37d').setOrigin(0, 0.5));
+  box.add(txt(scene, mx + mw / 2, my + 16, hl.text, 6, hl.color));
+  box.add(txt(scene, mx + mw - 4, my + 16, 'NEMICI', 6, '#ff5a5a').setOrigin(1, 0.5));
+  // Rocco e le scelte fatte
+  const rt = teamById(p.rocco);
+  box.add(txt(scene, x + 16, y + 178, 'ROCCO FERRARO', 8, '#ffd23f').setOrigin(0, 0.5));
+  box.add(txt(scene, x + 16, y + 196, p.club === p.rocco ? `Compagno di squadra in ${rt.name}` : `Gioca in ${rt.name}. L'eterno rivale del campetto.`, 6, '#d8dcf0').setOrigin(0, 0.5));
+  const marks: string[] = [];
+  if ((p.loyalty ?? 0) >= 1) marks.push(`${(p.loyalty ?? 0) + 1} stagioni di fila qui`);
+  if (flagCount(p, 'bandiera')) marks.push('rifiutato il mercato di gennaio');
+  if (flagCount(p, 'mercenario')) marks.push(`${flagCount(p, 'mercenario')} fughe a gennaio`);
+  if (p.injuries) marks.push(`${p.injuries} infortuni`);
+  box.add(txt(scene, x + 16, y + 220, 'LA TUA STORIA: ' + (marks.join(' · ') || 'tutta da scrivere'), 6, '#8a8fb0', { wordWrap: { width: w - 32 } }).setOrigin(0, 0.5));
+  closeBtn(scene, box, x + w / 2, y + 252);
+}
+
+/** Barra della forma fisica. */
+export function fitRow(scene: Phaser.Scene, g: Phaser.GameObjects.Graphics, x: number, y: number, w: number, p: ProState) {
+  const f = fitnessOf(p);
+  const inj = p.injury;
+  const label = inj ? 'INFORTUNATO' : f >= 75 ? 'IN FORMA' : f >= 45 ? 'AFFATICATO' : 'STANCO';
+  const color = inj ? '#ff5a5a' : f >= 75 ? '#5be37d' : f >= 45 ? '#ffd23f' : '#ff9a9a';
+  txt(scene, x, y, 'FISICO', 6, '#ffffff').setOrigin(0, 0.5);
+  meter(scene, g, x + 56, y, w - 150, f, Phaser.Display.Color.HexStringToColor(color).color);
+  txt(scene, x + w, y, label, 6, color).setOrigin(1, 0.5);
 }
