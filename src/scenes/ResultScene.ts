@@ -19,6 +19,8 @@ import { managerReportLines } from './ManagerScene';
 import { applyConquistaResult, CITIES, CQ_GOAL_TEXT } from '../modes/conquista';
 import { applySurvivalMatch, SURVIVAL_RULES } from '../modes/survival';
 import { applyWorldTourResult, WORLD_STAGES, WT_GOAL_TEXT } from '../modes/worldTour';
+import { applyStradaResult, respectOf, CAMPETTI, STRADA_GOAL_TEXT, STRADA_RULES, type StradaLine, type StradaMatchData } from '../modes/strada';
+import { today } from '../modes/daily';
 import { sfx } from '../audio/sfx';
 import { applyStrana, STRANE } from '../modes/strana';
 import { music } from '../audio/music';
@@ -135,6 +137,7 @@ export class ResultScene extends Phaser.Scene {
       survival: sv.survivalBest?.bestRound ?? 0,
       missions: Object.values(sv.missions?.done ?? {}).filter(Boolean).length,
       worldTour: sv.worldTour ? (sv.worldTour.finished ? WORLD_STAGES.length : sv.worldTour.step) : 0,
+      strada: sv.strada ? respectOf(sv.strada) : 0,
       campioni: sv.cupWins?.coppa ?? 0,
       mondiale: sv.cupWins?.mondiale ?? 0,
     });
@@ -439,6 +442,38 @@ export class ResultScene extends Phaser.Scene {
           go: (s) => backToScene(s, 'story', {
             lines: rep.success ? stage.win : stage.lose, step: idx, then: 'worldtour', saga: 'worldtour', celebrate: rep.success ? idx : undefined,
           }),
+        },
+      };
+    }
+    if (d.launch.mode === 'strada') {
+      const sd = load().strada;
+      const smd = d.launch.modeData as StradaMatchData | undefined;
+      if (!sd || !smd) return undefined;
+      const rep = applyStradaResult(sd, d, today());
+      save((s) => {
+        s.strada = sd;
+        progressOf().coins += rep.coins;
+      });
+      const c = CAMPETTI[rep.idx];
+      const goals = ['win', ...c.extra] as const;
+      const lines: ReportLine[] = [{ text: `${c.name}${smd.extraRule ? ` · + ${STRADA_RULES[smd.extraRule].name}` : ''}`, color: '#8a8fb0' }];
+      goals.forEach((g, i) => lines.push({ text: `${STRADA_GOAL_TEXT[g]}${rep.fresh[i] ? '  NUOVA!' : !rep.got[i] && sd.stars[rep.idx][i] ? '  (già tua)' : ''}`, ok: rep.got[i] }));
+      if (rep.dailyCoins) lines.push({ text: `Sfida di quartiere vinta: +${rep.dailyCoins} monete`, color: '#5be37d' });
+      lines.push({ text: `Premio della strada: +${rep.coins} monete`, color: '#ffd23f' });
+      if (rep.recruit !== null) lines.push({ text: `${CAMPETTI[rep.recruit].talent.name} vuole giocare con voi!`, color: '#ff7ab8' });
+      // prima volta: dialoghi della storia; rivincite: due battute
+      let story: StradaLine[] | null = null;
+      if (rep.firstWin) story = c.win;
+      else if (!smd.replay && !rep.won) story = c.lose;
+      else if (smd.replay) story = [{ who: 'boss', text: rep.won ? 'Ancora voi! Il rione parla solo di {squadra}.' : 'Oggi la strada era nostra. Tornate quando volete!' }];
+      return {
+        title: rep.finished ? 'RE DEL RIONE!' : rep.won ? `${c.name}: VITTORIA!` : 'SCONFITTA...',
+        titleColor: rep.won ? '#5be37d' : '#ff5a5a',
+        lines,
+        retry: false,
+        next: {
+          label: 'CONTINUA',
+          go: (s) => (story ? backToScene(s, 'story', { lines: story, step: rep.idx, then: 'strada', saga: 'strada', celebrate: rep.firstWin ? rep.idx : undefined }) : backToScene(s, 'strada')),
         },
       };
     }

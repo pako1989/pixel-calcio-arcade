@@ -10,6 +10,7 @@ import type { LeggendaSave } from '../modes/leggenda';
 import type { SurvivalRecord, SurvivalState } from '../modes/survival';
 import type { DuelloRecord } from '../modes/duello';
 import type { WorldTourState } from '../modes/worldTour';
+import type { StradaState } from '../modes/strada';
 import type { FormationId } from '../sim/types';
 import type { StranaSave } from '../modes/strana';
 import type { CupComp, CupHonour, CupState } from '../modes/cups';
@@ -80,6 +81,8 @@ export interface SaveData {
   duello?: DuelloRecord;
   /** Street World Tour: campagna internazionale. */
   worldTour?: WorldTourState;
+  /** Calcio di strada: campetti del rione. */
+  strada?: StradaState;
   /** Partita del giorno con la regola strana (Sala giochi). */
   strana?: StranaSave;
   /** Coppa dei Campioni e Mondiale in corso. */

@@ -87,7 +87,15 @@ export type PitchId =
   | 'palazzetto'
   | 'luna'
   | 'deserto'
-  | 'bolgia';
+  | 'bolgia'
+  // campetti del Calcio di Strada
+  | 'cortile'
+  | 'parcheggio'
+  | 'mercato'
+  | 'sottopasso'
+  | 'oratorio'
+  | 'lungomare'
+  | 'mezzanotte';
 
 /** Ostacolo rotondo in campo (fontana, statua): la palla rimbalza, i giocatori ci girano intorno. */
 export interface Obstacle {
@@ -97,6 +105,23 @@ export interface Obstacle {
   r: number;
   /** Altezza: la palla più alta ci passa sopra. */
   h: number;
+}
+
+/**
+ * Muro o oggetto rettangolare in campo (muretto, auto, bancarella, pilastro):
+ * la palla ci rimbalza contro come sulle sponde, i giocatori ci girano intorno.
+ * x, y = angolo in alto a sinistra; h = altezza (la palla più alta ci passa sopra).
+ */
+export interface Block {
+  kind: 'muretto' | 'auto' | 'cassonetto' | 'bancarella' | 'pilastro' | 'panchina' | 'canestro';
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  /** Altezza: la palla sopra questa quota ci passa sopra. */
+  z: number;
+  /** Colore principale (auto, bancarelle). */
+  color?: number;
 }
 
 /** Respingente elastico stile flipper: rilancia la palla ad alta velocità. */
@@ -146,6 +171,8 @@ export interface PitchDef {
   windPower?: number;
   /** Ostacoli in campo. */
   obstacles?: Obstacle[];
+  /** Muri, auto, bancarelle e pilastri rettangolari in campo (campetti di strada). */
+  blocks?: Block[];
   /** Respingenti da flipper in campo. */
   bumpers?: Bumper[];
   /** Zone di fango pesante. */
@@ -245,7 +272,22 @@ export interface MatchMods {
   /** Chi segna per primo vince: dopo il primo gol la partita finisce. */
   suddenDeath?: boolean;
   /** Punti in più per i gol speciali: da lontano, al volo (e rovesciata), col super tiro o una supermossa. */
-  goalBonus?: { long?: number; volley?: number; special?: number };
+  goalBonus?: { long?: number; volley?: number; special?: number; banked?: number };
+  /**
+   * Calcio di strada: niente portiere fisso. Chi sta dietro è un giocatore di movimento
+   * (niente mani, niente uscite): le porte di solito sono più piccole.
+   */
+  noKeeper?: boolean;
+  /**
+   * Calcio di strada: il gol vale solo se l'ultimo tocco di chi segna è avvenuto entro
+   * questa frazione della lunghezza del campo dalla porta (es. 0.5 = dalla metà campo avversaria).
+   * Altrimenti GOL ANNULLATO e palla agli altri.
+   */
+  shotLine?: number;
+  /** Calcio di strada: vince chi arriva per primo a N gol ("chi perde esce"). */
+  firstTo?: number;
+  /** Calcio di strada: niente scivolate (sull'asfalto ci si fa male). */
+  noSlide?: boolean;
   /** Negli ultimi N secondi ogni gol vale un punto in più. */
   finalDouble?: number;
 }

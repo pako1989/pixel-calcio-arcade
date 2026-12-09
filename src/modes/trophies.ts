@@ -16,7 +16,7 @@ export interface Totals {
   sfide: number;
 }
 
-export type TrophyStat = keyof Totals | 'coppe' | 'figurine' | 'livello5' | 'leggenda' | 'sopravvivenza' | 'missioni' | 'worldtour' | 'campioni' | 'mondiale';
+export type TrophyStat = keyof Totals | 'coppe' | 'figurine' | 'livello5' | 'leggenda' | 'sopravvivenza' | 'missioni' | 'worldtour' | 'strada' | 'campioni' | 'mondiale';
 
 export interface TrophyDef {
   id: string;
@@ -71,6 +71,8 @@ export const TROPHIES: TrophyDef[] = [
   T('missioni', 24, 'Maestro delle Sfide', 'Completa tutte le 24 missioni', 400),
   T('worldtour', 3, 'Giro del Mondo', 'World Tour: supera 3 tappe', 100),
   T('worldtour', 6, 'Re della Strada', 'Completa lo Street World Tour', 350),
+  T('strada', 9, 'Rispettato', 'Calcio di strada: 9 stelle di rispetto', 120),
+  T('strada', 21, 'Re del Rione', 'Calcio di strada: tutte le 21 stelle', 400),
 ];
 
 export function newTotals(): Totals {
@@ -104,6 +106,8 @@ export interface TrophyCtx {
   missions?: number;
   /** Tappe superate nello Street World Tour. */
   worldTour?: number;
+  /** Stelle di rispetto nel Calcio di strada. */
+  strada?: number;
   /** Coppe dei Campioni e Mondiali vinti. */
   campioni?: number;
   mondiale?: number;
@@ -117,6 +121,7 @@ export function trophyValue(d: TrophyDef, c: TrophyCtx): number {
   if (d.stat === 'sopravvivenza') return c.survival ?? 0;
   if (d.stat === 'missioni') return c.missions ?? 0;
   if (d.stat === 'worldtour') return c.worldTour ?? 0;
+  if (d.stat === 'strada') return c.strada ?? 0;
   if (d.stat === 'campioni') return c.campioni ?? 0;
   if (d.stat === 'mondiale') return c.mondiale ?? 0;
   return c.totals[d.stat];

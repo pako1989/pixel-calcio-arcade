@@ -7,7 +7,7 @@
  */
 
 /** Messaggi che possono comparire grandi al centro: arrivano sempre a gioco fermo. */
-export const CENTER_MSGS = ['GOL!', 'FINE!', 'SUPPLEMENTARI!', 'GOLDEN GOL!'] as const;
+export const CENTER_MSGS = ['GOL!', 'FINE!', 'SUPPLEMENTARI!', 'GOLDEN GOL!', 'GOL ANNULLATO!'] as const;
 
 export type MsgSlot = 'center' | 'top';
 

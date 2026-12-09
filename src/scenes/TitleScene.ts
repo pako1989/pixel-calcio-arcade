@@ -148,6 +148,15 @@ export class TitleScene extends Phaser.Scene {
       this.scene.launch('extra');
       this.scene.stop();
     }, { color: 0xd02f6f, badge: stranaWon ? 'SFIDA VINTA' : 'REGOLA DEL GIORNO', size: 6 });
+    const sd = sv.strada;
+    const sdStars = sd ? sd.stars.reduce((n, a) => n + a.filter(Boolean).length, 0) : 0;
+    const strada = button(this, W - 82, H - 268, 140, 26, 'CALCIO DI STRADA', () => {
+      if (isTouch()) goFullscreen();
+      sfx.unlock();
+      this.scene.launch('strada');
+      this.scene.stop();
+    }, { color: 0xe86a1a, badge: sd?.finished ? 'RE DEL RIONE' : sd ? `RISPETTO ${sdStars}` : 'NUOVO', size: 6 });
+    this.tweens.add({ targets: strada.c, scale: 1.04, duration: 700, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
     button(this, W - 82, H - 200, 140, 26, 'PERSONALIZZA', () => {
       sfx.unlock();
       openPersonalizza(() => this.rebuild());

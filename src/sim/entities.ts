@@ -98,6 +98,8 @@ export class Ball {
   roll = 0;
   /** Da dove è partito l'ultimo tiro e se ha preso una sponda (per i gol "di stile"). */
   shotFrom: { x: number; y: number } | null = null;
+  /** Dove e da chi è stata toccata la palla l'ultima volta (regola "gol solo entro la linea"). */
+  touchFrom: { x: number; y: number; by: Player } | null = null;
   banked = false;
   /** Colpo aereo in corso (tiro al volo o rovesciata). */
   volley: 'volo' | 'rovesciata' | null = null;
@@ -166,7 +168,9 @@ export type SimEvent =
   | { type: 'showtime'; team: 0 | 1 }
   | { type: 'foul'; x: number; y: number; team: 0 | 1; by: string; byIdx?: number; victim: string; card: 'none' | 'yellow' | 'red'; injury: boolean }
   /** Infortunio senza fallo (stanchezza: stiramento) o dopo un contrasto duro. */
-  | { type: 'injury'; team: 0 | 1; idx: number; name: string; kind: 'stiramento' | 'botta'; x: number; y: number };
+  | { type: 'injury'; team: 0 | 1; idx: number; name: string; kind: 'stiramento' | 'botta'; x: number; y: number }
+  /** Calcio di strada: gol annullato (tiro da troppo lontano). `team` = chi aveva segnato. */
+  | { type: 'nogoal'; team: 0 | 1; x: number; y: number; reason: string };
 
 /** Giocate di stile: dribbling, tunnel, gol da lontano, gol di sponda, tiro al volo, rovesciata. */
 export type TrickKind = 'dribbling' | 'tunnel' | 'lontano' | 'sponda' | 'volo' | 'rovesciata';

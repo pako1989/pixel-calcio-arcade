@@ -520,7 +520,7 @@ export function decideAiActions(sim: MatchSim, p: Player, dt: number) {
       sim.shoulderCharge(p, o);
       return;
     }
-    if (!nearOwnLine && dd < 22 && dd > 6) {
+    if (!nearOwnLine && dd < 22 && dd > 6 && !sim.cfg.mods?.noSlide) {
       const rate = sim.diff[p.team].tackle;
       if (sim.rng.chance(rate * dt)) {
         const tx = o.x + o.vx * 0.12;
