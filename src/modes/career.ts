@@ -61,7 +61,7 @@ export interface CareerState {
   pro?: ProState;
 }
 
-export type CharId = 'hero' | 'nonno' | 'mister' | 'rocco' | 'max' | 'sara' | 'title';
+export type CharId = 'hero' | 'nonno' | 'mister' | 'rocco' | 'max' | 'sara' | 'rivale' | 'medico' | 'title';
 export interface Line {
   who: CharId;
   text: string;
@@ -465,5 +465,7 @@ export function castFor(c: CareerState, stepIdx: number): Record<Exclude<CharId,
     rocco: { name: 'Rocco Ferraro', team: roccoTeam, def: npc('Ferraro', 10, ROCCO_LOOK) },
     max: { name: 'Max Scaglia', team: npcTeam('x', 0x202028, 0xf2f2f2, 'sash'), def: npc('Max', 0, { skin: 1, hair: 0, hairStyle: 1 }) },
     sara: { name: 'Sara Lume', team: npcTeam('s', 0x9b3fd0, 0xffd23f, 'plain'), def: npc('Sara', 0, { skin: 3, hair: 2, hairStyle: 2 }) },
+    rivale: { name: 'Il rivale', team: clubById('torri'), def: npc('Rivale', 9, { skin: 2, hair: 1, hairStyle: 1 }) },
+    medico: { name: 'Dott.ssa Vega', team: npcTeam('d', 0xf2f2f2, 0x29c7c7, 'plain'), def: npc('Vega', 0, { skin: 1, hair: 3, hairStyle: 2 }) },
   };
 }
