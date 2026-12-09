@@ -16,10 +16,10 @@ import type { StarRarity } from '../modes/leggendaStelle';
 type View = 'episodi' | 'campionato' | 'tecniche' | 'allenamento' | 'stelle';
 
 /** Il rivale (o il personaggio chiave) di ogni episodio, per la copertina. */
-const EP_FACE = ['tommaso', 'maestro', 'sandro', 'dario', 'raffo', 'paco', 'bram', 'nacho', 'erik', 'rafa', 'leo', 'papa', 'sira', 'axel', 'hoshi', 'dariofr', 'lukas', 'rafa', 'maestro'];
+const EP_FACE = ['tommaso', 'maestro', 'sandro', 'dario', 'raffo', 'paco', 'bram', 'nacho', 'erik', 'rafa', 'leo', 'papa', 'sira', 'axel', 'hoshi', 'dariofr', 'lukas', 'rafa', 'maestro', 'ferrante', 'arpione', 'fumarola', 'sciabola', 'scirocco', 'tito'];
 
 /** Gli archi della storia: [primo episodio, ultimo episodio, nome]. */
-const ARCS: [number, number, string][] = [[0, 9, 'L\'ALBA'], [10, 13, 'OLTRE L\'ALBA'], [14, 18, 'VENTO DEL MONDO']];
+const ARCS: [number, number, string][] = [[0, 9, 'L\'ALBA'], [10, 13, 'OLTRE'], [14, 18, 'MONDO'], [19, 24, 'MAREA']];
 const arcOf = (i: number) => Math.max(0, ARCS.findIndex(([a, b]) => i >= a && i <= b));
 
 interface HubData {
@@ -360,7 +360,7 @@ export class LeggendaScene extends Phaser.Scene {
     sfx.fanfare();
     const c = this.add.container(0, 0).setDepth(100);
     c.add(this.add.rectangle(0, H / 2 - 30, W, 60, 0x0d0a1a, 0.9).setOrigin(0));
-    const text = ep >= EPISODES.length - 1 ? 'IL VENTO DEL MONDO!' : ep === 17 ? 'ITALIA CAMPIONE!' : ep === 13 ? 'OLTRE L\'ALBA!' : ep === 9 ? 'CAMPIONI DEL MONDO!' : `EPISODIO ${ep + 1} SUPERATO!`;
+    const text = ep >= EPISODES.length - 1 ? 'LA NUOVA MAREA!' : ep === 23 ? 'LA COLLINA È SALVA!' : ep === 18 ? 'IL VENTO DEL MONDO!' : ep === 17 ? 'ITALIA CAMPIONE!' : ep === 13 ? 'OLTRE L\'ALBA!' : ep === 9 ? 'CAMPIONI DEL MONDO!' : `EPISODIO ${ep + 1} SUPERATO!`;
     const t = shadowTxt(this, W / 2, H / 2, text, 14, '#ffd23f', '#a0381e', 2);
     c.add(t.c);
     const em = this.add.particles(0, 0, 'confetti', {

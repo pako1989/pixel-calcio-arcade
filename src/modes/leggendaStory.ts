@@ -59,6 +59,20 @@ export const CAST: Record<string, Character> = {
   konrad: { name: 'Konrad Fels', face: F(0, 0xd2a24c, 'rasati', 0x3a8ae0, { brows: 'calmo' }), shirt: 0x5be37d },
   caio: { name: 'Caio', face: F(1, 0x2a1c14, 'corti', 0x5a3a20, { brows: 'calmo' }), shirt: 0x3fae5a },
   mamma: { name: 'Mamma di Dario', face: F(0, 0xd8dce8, 'raccolti', 0x8a6aff, { brows: 'calmo', scarf: 0x1f3a9a }), shirt: 0x7a7f9a },
+  // quarto arco: la nuova marea
+  tito: { name: 'Tito Onda', face: F(1, 0x1a1a2a, 'ricci', 0x3fd0ff), shirt: PORTO },
+  ferrante: { name: 'Mida Ferrante', face: F(0, 0xe8e0c0, 'brizzolati', 0xd8b030, { glasses: true, brows: 'calmo', scarf: 0xd8b030 }), shirt: 0x5a3a20 },
+  carati: { name: 'Gemma Carati', face: F(0, 0xf0e080, 'raccolti', 0x3fd0ff), shirt: 0xd8b030 },
+  arpione: { name: 'Nonno Arpione', face: F(2, 0xf2f2f2, 'rasati', 0x3a3a48, { beard: true, brows: 'calmo' }), shirt: 0x2a6a7a },
+  marlin: { name: 'Marlin Spada', face: F(2, 0x2a1c14, 'lunghi', 0x5a3a20, { band: 0x3fd0ff }), shirt: 0x2a6a7a },
+  fumarola: { name: 'Brace Fumarola', face: F(1, 0xc8202a, 'cresta', 0xff8a2a), shirt: 0x2a1a1a },
+  sciabola: { name: 'Jacopo Sciabola', face: F(1, 0x151515, 'lunghi', 0x3a3a48, { band: 0xe8443a }), shirt: 0x1c1c26 },
+  benda: { name: 'Occhio Benda', face: F(2, 0x5c3a20, 'corti', 0x5a3a20, { beard: true, brows: 'calmo' }), shirt: 0x1c1c26 },
+  scirocco: { name: 'Scirocco Onda', face: F(1, 0x1a1a2a, 'punte', 0x3fd0ff), shirt: 0xd8b030 },
+  lingotto: { name: 'Lingotto', face: F(3, 0x151515, 'rasati', 0x5a3a20, { brows: 'calmo' }), shirt: 0xd8b030 },
+  libeccio: { name: 'Nonno Libeccio', face: F(1, 0xd8dce8, 'brizzolati', 0x3a8ae0, { beard: true, brows: 'calmo' }), shirt: 0xf2f2f2 },
+  ondina: { name: 'Ondina Onda', face: F(1, 0x1a1a2a, 'raccolti', 0x3fd0ff, { band: 0xf2f2f2 }), shirt: 0xf2f2f2 },
+  nonna: { name: 'Nonna Maretta', face: F(1, 0xe8e8f0, 'raccolti', 0x3fd0ff, { brows: 'calmo', scarf: 0x3fd0ff }), shirt: 0x3a5a9a },
   telecronista: { name: 'Telecronista', face: F(1, 0x5c3a20, 'corti', 0x5a3a20, { glasses: true, brows: 'calmo' }), shirt: 0x7a1a2a },
 };
 
@@ -102,7 +116,7 @@ export function heroTeam(ep: number): LgTeam {
 export function heroBase(ep: number): LgTeam {
   const g = Math.min(ep, 18) * 0.2;
   const r = (v: number) => Math.round((v + g) * 10) / 10;
-  const nico = P('nico', 'Nico', 10, 'FWD', [r(7), r(6.5), r(7), 4, 4, 2], 110 + ep * 6, ['gabbiano', 'vortice', 'cometa', 'mezzaluna', 'eclissi', 'tempesta', 'aurora', ...(ep >= 10 ? ['nova'] : []), ...(ep >= 14 ? ['crepuscolo', 'eterno'] : [])]);
+  const nico = P('nico', 'Nico', 10, 'FWD', [r(7), r(6.5), r(7), 4, 4, 2], Math.min(230, 110 + ep * 6), ['gabbiano', 'vortice', 'cometa', 'mezzaluna', 'eclissi', 'tempesta', 'aurora', ...(ep >= 10 ? ['nova'] : []), ...(ep >= 14 ? ['crepuscolo', 'eterno'] : []), ...(ep >= 19 ? ['marea'] : [])]);
   if (ep === 0) {
     return T('porto', 'Ragazzi del Porto', 'POR', 0xf2f2f2, 0x3fd0ff, 0x1f3a6a, 0x5be37d, 'hoops', [
       extra('gaspare', 'Gaspare', 1, 'GK', 5, 3),
@@ -114,7 +128,7 @@ export function heroBase(ep: number): LgTeam {
       nico,
     ]);
   }
-  const tommaso = P('tommaso', 'Tommaso', 1, 'GK', [3, 5, 3, 4, 6, r(8)], 110 + ep * 4, ep >= 10 ? ['acciaio', 'rondine', 'bastione'] : ['acciaio', 'rondine']);
+  const tommaso = P('tommaso', 'Tommaso', 1, 'GK', [3, 5, 3, 4, 6, r(8)], 110 + ep * 4, ep >= 19 ? ['acciaio', 'rondine', 'bastione', 'faro'] : ep >= 10 ? ['acciaio', 'rondine', 'bastione'] : ['acciaio', 'rondine']);
   const gigi = P('gigi', 'Gigi', 5, 'DEF', [4, 5, 4, r(7), r(7.5), 2], 110, ['muraglia']);
   const dario = P('dario', 'Dario', 11, 'MID', [r(7.5), r(8), r(6), 5, 4, 2], 100 + ep * 5, ['passoluna']);
   if (ep <= 4) {
@@ -127,6 +141,17 @@ export function heroBase(ep: number): LgTeam {
       extra('ugo', 'Ugo', 9, 'FWD', 6, 2),
       nico,
     ]);
+  }
+  if (ep >= 19) {
+    // quarto arco: di nuovo il Portobello FC, allenato da Rocca, con Bea in difesa e il piccolo Tito.
+    // All'ultima partita, sull'isola, Sandro lascia il posto a Scirocco.
+    const k = ep - 19;
+    const bea = P('bea', 'Bea', 7, 'DEF', [r(5), r(5.5), 4.5, r(6.2), r(6), 1], 135, ['raffica']);
+    const tito = P('tito', 'Tito', 17, 'MID', [9.4 + k * 0.15, 8.4 + k * 0.15, 8.8 + k * 0.2, 4, 3.5, 1], 120 + k * 6, ['risacca']);
+    const last = ep >= 24
+      ? P('scirocco', 'Scirocco', 19, 'FWD', [10.4, 9.2, 10.6, 4.5, 4, 1], 170, ['scirocco'])
+      : P('sandro', 'Sandro', 9, 'FWD', [r(6.5), 5.5, r(8.2), 5, 4, 2], 135, ['tuono']);
+    return T('portobello', 'Portobello FC', 'PFC', PORTO, 0xffffff, 0xffffff, 0x3a3a48, 'plain', [tommaso, gigi, bea, dario, tito, last, nico]);
   }
   if (ep >= 14) {
     // terzo arco: la Nazionale dei grandi. Dario gioca con la Francia (episodi 16-18) e al suo posto c'è Axel.
@@ -282,6 +307,48 @@ function rivals(ep: number): LgTeam {
         P('nacho', 'Nacho Ferreyra', 11, 'FWD', [9.8, 9, 9.4, 4, 4, 1], 160, ['tango', 'pampero']),
         P('rafa', 'Rafa Lima', 10, 'FWD', [10.4, 9, 9.8, 4, 4, 1], 170, ['colibri', 'solare']),
       ]);
+    // ---------- quarto arco ----------
+    case 19:
+      return T('aurumgiovani', 'Real Aurum Giovani', 'RAG', 0xd8b030, 0x1c1c26, 0x1c1c26, 0x3fd0ff, 'stripes', [
+        extra('ag1', 'Doblone', 1, 'GK', 10.9, 4), extra('ag2', 'Zecchino', 2, 'DEF', 10.9, 9), extra('ag3', 'Fiorino', 3, 'DEF', 10.9, 2),
+        extra('ag6', 'Ducato', 6, 'MID', 10.9, 6), extra('ag8', 'Sesterzio', 8, 'MID', 10.9, 11),
+        extra('ag9', 'Marengo', 9, 'FWD', 10.9, 3), P('carati', 'Gemma Carati', 10, 'FWD', [9.8, 8.8, 9.8, 4, 4, 1], 155, ['diamante']),
+      ]);
+    case 20:
+      return T('scogliamare', 'Pescatori di Scogliamare', 'PSC', 0x2a6a7a, 0xf2f2f2, 0x1c2a3a, 0xffb21e, 'hoops', [
+        P('arpione', 'Nonno Arpione', 1, 'GK', [3, 5, 3, 5, 7.5, 9.8], 170, ['rete']),
+        extra('sc2', 'Cozza', 2, 'DEF', 10, 7), extra('sc3', 'Sgombro', 3, 'DEF', 10, 1),
+        extra('sc6', 'Polpo', 6, 'MID', 10, 12), extra('sc8', 'Seppia', 8, 'MID', 10, 5),
+        extra('sc9', 'Triglia', 9, 'FWD', 10, 8), P('marlin', 'Marlin Spada', 10, 'FWD', [9.6, 8.6, 10, 4, 4, 1], 160, ['arpionata']),
+      ]);
+    case 21:
+      return T('vulcano', 'Vulcano FC', 'VUL', 0x2a1a1a, 0xff5a1a, 0x2a1a1a, 0xffd23f, 'half', [
+        extra('vu1', 'Ossidiana', 1, 'GK', 9.4, 3), extra('vu2', 'Pomice', 2, 'DEF', 9.4, 10), extra('vu3', 'Tufo', 3, 'DEF', 9.4, 6),
+        extra('vu6', 'Zolfo', 6, 'MID', 9.4, 2), extra('vu8', 'Scoria', 8, 'MID', 9.4, 13),
+        extra('vu9', 'Cratere', 9, 'FWD', 9.4, 5), P('fumarola', 'Brace Fumarola', 10, 'FWD', [9.6, 8.6, 10, 4, 4, 1], 160, ['lapillo', 'colata']),
+      ]);
+    case 22:
+      return T('corsari', 'Corsari di Levante', 'COR', 0x1c1c26, 0xe8443a, 0x1c1c26, 0x5be37d, 'sash', [
+        P('benda', 'Occhio Benda', 1, 'GK', [3, 5, 3, 5, 7.5, 9.6], 170, ['forziere']),
+        extra('co2', 'Cannone', 2, 'DEF', 9.9, 4), extra('co3', 'Bompresso', 3, 'DEF', 9.9, 11),
+        extra('co6', 'Gabbiere', 6, 'MID', 9.9, 8), extra('co8', 'Polena', 8, 'MID', 9.9, 3),
+        extra('co9', 'Mozzo', 9, 'FWD', 9.9, 12), P('sciabola', 'Jacopo Sciabola', 10, 'FWD', [9.8, 9, 9.6, 4, 4, 1], 165, ['arrembaggio', 'bordata']),
+      ]);
+    case 23:
+      return T('realaurum', 'Real Aurum', 'RAU', 0xd8b030, 0x14141c, 0xf2f2f2, 0xff3fa4, 'sash', [
+        P('lingotto', 'Lingotto', 1, 'GK', [3, 5, 3, 5, 7.5, 9.4], 170, ['cassaforte']),
+        extra('ra2', 'Rubino', 2, 'DEF', 9.2, 6), extra('ra3', 'Smeraldo', 3, 'DEF', 9.2, 9),
+        extra('ra6', 'Zaffiro', 6, 'MID', 9.2, 1), P('carati', 'Gemma Carati', 8, 'MID', [9.6, 9, 9.4, 5, 4, 1], 160, ['diamante']),
+        extra('ra9', 'Topazio', 9, 'FWD', 9.2, 4), P('scirocco', 'Scirocco Onda', 10, 'FWD', [10, 9, 10.2, 4.5, 4, 1], 170, ['scirocco', 'miraggio']),
+      ]);
+    case 24:
+      return T('isolasale', 'Isola di Sale', 'ISL', 0xf2f2f2, 0x3fd0ff, 0x3fd0ff, 0xffb21e, 'hoops', [
+        P('libeccio', 'Nonno Libeccio', 1, 'GK', [3, 5, 3, 5, 7.5, 9.8], 165, ['conchiglia']),
+        extra('is2', 'Corallina', 2, 'DEF', 10, 5), extra('is3', 'Gambero', 3, 'DEF', 10, 8),
+        extra('is6', 'Ostrica', 6, 'MID', 10, 11), extra('is8', 'Gabbiano', 8, 'MID', 10, 2),
+        P('marlin', 'Marlin Spada', 9, 'FWD', [9.6, 8.6, 10, 4, 4, 1], 160, ['arpionata']),
+        P('ondina', 'Ondina Onda', 10, 'FWD', [10.2, 9, 9.6, 4, 4, 1], 165, ['girandola']),
+      ]);
     default:
       return T('brasile', 'Brasile U15', 'BRA', 0xffd23f, 0x3fae5a, 0x2f6fd0, 0x3a3a48, 'plain', [
         P('caio', 'Caio', 1, 'GK', [3, 5, 3, 4, 7, 8.8], 150, ['tucano']),
@@ -352,6 +419,8 @@ export interface Episode {
   sky: number;
   night?: boolean;
   snow?: boolean;
+  /** Si parte già con questo punteggio (per esempio sotto di due gol). */
+  startScore?: [number, number];
 }
 
 const t = (a: string, b: string): LgLine => ({ who: 'title', text: `${a}\n${b}` });
@@ -989,6 +1058,236 @@ export const EPISODES: Episode[] = [
       t('FINE DEL TERZO ARCO', 'IL VENTO DEL MONDO'),
     ],
     lose: [L('nacho', 'Si rigioca! Alla festa si rigioca sempre!')],
+  },
+  // ---------- quarto arco: LA NUOVA MAREA ----------
+  {
+    title: 'Il ragazzo della corriera',
+    place: 'Portobello, il campo sulla collina',
+    objective: { kind: 'vinci' },
+    minutes: 56,
+    sky: 0x8ad0ff,
+    teaches: ['risacca'],
+    intro: [
+      t('EPISODIO 20', 'IL RAGAZZO DELLA CORRIERA'),
+      n('Il giorno dopo la festa. Il ragazzino della corriera è ancora sul campo della collina, da solo, a palleggiare contro il vento.'),
+      L('tito', '...Mi chiamo Tito. Tito Onda. Vengo dall\'Isola di Sale. Cerco mio fratello.'),
+      L('nico', 'Tuo fratello gioca a calcio?'),
+      L('tito', 'Tre anni fa è partito con un pallone e una promessa: "Torno quando sarò il più forte." Non è più tornato.'),
+      L('rocca', 'Ragazzi, una notizia: ho appeso gli scarpini al chiodo, e il Portobello mi ha chiesto di allenarlo. Il capitano adesso sei tu, Vento.'),
+      n('Una macchina dorata si ferma a bordo campo. Ne scende un uomo con il cappotto di pelliccia e gli occhiali d\'oro.'),
+      L('ferrante', 'Mida Ferrante, presidente del Real Aurum. Ho comprato il terreno di questa collina. Qui sorgerà il Centro Commerciale Aurum.'),
+      L('bea', 'COSA?! Questo è il campo dove è nato tutto!'),
+      L('ferrante', 'I ricordi non pagano le bollette, signorina. Ma sono un uomo di sport: battete i miei ragazzi, e vi darò una possibilità.'),
+      L('tito', 'Posso giocare anch\'io? So fare un tiro. Lo chiamo RISACCA: va e viene come il mare.'),
+      n('TITO ONDA SI UNISCE ALLA SQUADRA! Può usare il TIRO RISACCA.'),
+    ],
+    script: [
+      { when: 'start', lines: [L('telecronista', 'In diretta dalla radio di Portobello! Sul campo della collina, il Portobello sfida il Real Aurum Giovani!')] },
+      { when: 'rivalTech', arg: 'diamante', lines: [L('carati', 'TIRO DIAMANTE: duro, brillante e costosissimo.'), L('tommaso', 'Costoso per te. Per me è solo un pallone!')] },
+      { when: 'goalFor', lines: [L('tito', 'Il mare va e viene... anche i gol!')] },
+      { when: 'half', lines: [L('rocca', 'Tito ha paura di sbagliare. Vento, passagliela. Un capitano fa crescere chi ha accanto.'), L('nico', 'Tito! Il prossimo pallone è tuo!')] },
+    ],
+    win: [
+      L('ferrante', 'Mh. Il bambino ha un tiro interessante. Molto interessante.'),
+      L('ferrante', 'Ecco l\'accordo: c\'è la COPPA DEL MARE, il torneo dei club della costa. Se la vincete, la collina resta vostra. Se perdete... ruspe.'),
+      L('nico', 'Accettiamo. E la vinceremo.'),
+      L('tito', 'Nico... il signore dell\'oro ha una foto nel portafoglio. C\'è un ragazzo con la maglia dorata. Ha... i miei occhi.'),
+    ],
+    lose: [L('ferrante', 'Le ruspe sono già in strada. Ma sono generoso: riprovate.')],
+  },
+  {
+    title: 'La rete dei pescatori',
+    place: 'Coppa del Mare, primo turno: il molo di Scogliamare',
+    objective: { kind: 'vinci' },
+    minutes: 58,
+    sky: 0x2a3a6a,
+    night: true,
+    intro: [
+      t('EPISODIO 21', 'LA RETE DEI PESCATORI'),
+      n('Coppa del Mare, primo turno. Si gioca di notte sul molo di Scogliamare, tra le barche e le lampare.'),
+      L('arpione', 'Ho settant\'anni e una rete che non si è mai strappata. Né in mare, né in porta.'),
+      L('marlin', 'Marlin Spada. Di giorno pesco, di notte segno. Il mio TIRO ARPIONE trafigge qualsiasi rete... tranne quella del nonno.'),
+      L('tito', 'Ho paura del buio. Sull\'isola, di notte, la nonna accendeva sempre la lanterna.'),
+      L('bea', 'Allora sarai tu la nostra lanterna, Tito. E io ho una sorpresa: quest\'estate mi sono allenata in difesa. Si chiama SCIVOLATA RAFFICA.'),
+      L('rocca', 'Bea e Gigi dietro, Dario e Tito in mezzo, Nico e Sandro davanti. Tito, tu gioca e basta: il buio passa quando corri.'),
+    ],
+    script: [
+      { when: 'start', lines: [L('telecronista', 'Lampare accese, il molo è pieno! Pescatori contro portuali: è un derby di mare!')] },
+      { when: 'rivalTech', arg: 'rete', lines: [L('arpione', 'Presa! Nella mia rete finiscono pesci e palloni.'), L('sandro', 'Quel nonno è un muro con la barba!')] },
+      { when: 'rivalTech', arg: 'arpionata', lines: [L('telecronista', 'Il TIRO ARPIONE di Marlin! Il pallone fischia nella notte!'), L('gigi', 'Ehi! Non sono mica un tonno!')] },
+      { when: 'goalFor', lines: [L('marlin', 'Bel colpo. Questo me lo appendo in barca.')] },
+      { when: 'half', lines: [L('tito', 'Nico... guarda le lampare sul mare. Sembrano la lanterna della nonna.'), L('nico', 'Allora sei a casa, Tito. Gioca come sull\'isola.')] },
+    ],
+    win: [
+      L('arpione', 'La mia rete si è strappata. Settant\'anni... e mi sento di nuovo un ragazzo. Grazie.'),
+      L('marlin', 'Vincete la Coppa, portuali. E se vi serve pesce fresco, il molo è vostro.'),
+      n('Sulla strada del ritorno il furgone del Portobello passa davanti a un cartellone enorme: il Real Aurum presenta il suo nuovo numero 10.'),
+      L('tito', 'È LUI! È mio fratello! SCIROCCO!'),
+      L('nico', 'Scirocco Onda... il capocannoniere del campionato. Tito, tuo fratello gioca per Ferrante.'),
+    ],
+    lose: [L('arpione', 'Ritenta, ragazzo. Il mare è paziente.')],
+  },
+  {
+    title: 'Fumo sul vulcano',
+    place: 'Coppa del Mare, quarti: l\'Isola del Vulcano',
+    objective: { kind: 'nonperdere' },
+    minutes: 64,
+    sky: 0xd06a3a,
+    teaches: ['faro'],
+    startScore: [0, 2],
+    intro: [
+      t('EPISODIO 22', 'FUMO SUL VULCANO'),
+      n('I quarti si giocano sull\'Isola del Vulcano. Ma il traghetto del Portobello resta fermo in porto per "mare grosso".'),
+      L('ferrante', 'Che sfortuna! Il regolamento è chiaro: chi arriva in ritardo parte sotto di due gol. Le regole sono regole.'),
+      L('bea', 'Il mare era una tavola stamattina! Qualcuno ha pagato il capitano del traghetto!'),
+      L('fumarola', 'Non è colpa mia, portuali. Ma non vi regalo niente. Il mio TIRO LAPILLO brucia già.'),
+      L('rocca', 'Zero a due. Ho visto partite messe peggio. Oggi non dovete vincere, ragazzi: dovete NON PERDERE. Due gol e la Coppa continua.'),
+      L('tommaso', 'Ho fatto tutto il viaggio in piedi sulla prua. Il faro di Portobello illumina il mare da cent\'anni... e oggi lo faccio io, con le mani.'),
+      n('TOMMASO HA IMPARATO LA PARATA DEL FARO! Sei sotto di 2 gol: obiettivo NON PERDERE.'),
+    ],
+    script: [
+      { when: 'start', lines: [L('telecronista', 'Partita in salita! Il Portobello è appena sbarcato ed è già sotto di due gol!')] },
+      { when: 'rivalTech', arg: 'lapillo', lines: [L('telecronista', 'TIRO LAPILLO! Il pallone fuma come la cima del vulcano!'), L('tommaso', 'Fa caldo... ma la luce del faro non si spegne!')] },
+      { when: 'rivalTech', arg: 'colata', lines: [L('fumarola', 'COLATA LAVICA! Nessuno ferma la lava!'), L('bea', 'La lava no... ma io sì!')] },
+      { when: 'goalFor', lines: [L('rocca', 'Uno alla volta! I gol si recuperano uno alla volta!')] },
+      { when: 'half', lines: [L('fumarola', 'Ferrante dice di aver comprato il traghetto... e anche noi. Ma io non sono in vendita.'), L('nico', 'Allora gioca la tua partita, Brace. Noi giochiamo la nostra.')] },
+      {
+        when: 'late',
+        arg: 60,
+        refill: 'tito',
+        lines: [
+          L('dario', 'Tito, questo passaggio luna è per te. Prendilo al volo!'),
+          L('tito', 'Il mare torna sempre indietro... e anche noi!'),
+          n('L\'energia di Tito torna al massimo!'),
+        ],
+      },
+    ],
+    win: [
+      L('fumarola', 'Sotto di due gol e non vi siete arresi. Ferrante ha comprato il traghetto, non il vostro cuore.'),
+      L('fumarola', 'In semifinale ci sono i Corsari di Levante. Attenti: non giocano pulito... ma giocano bene.'),
+      L('ferrante', 'Mh. Il prossimo traghetto lo pagherò di più.'),
+    ],
+    lose: [L('fumarola', 'La lava ha vinto. Ma le isole nascono dalla lava: rialzatevi.')],
+  },
+  {
+    title: 'La bandiera dei corsari',
+    place: 'Coppa del Mare, semifinale: Porto Levante',
+    objective: { kind: 'vinci' },
+    minutes: 64,
+    sky: 0x6a8ac8,
+    intro: [
+      t('EPISODIO 23', 'LA BANDIERA DEI CORSARI'),
+      n('Porto Levante. Sulla tribuna sventola una bandiera nera con un pallone al posto del teschio.'),
+      L('sciabola', 'Jacopo Sciabola, capitano dei Corsari. Vi avverto: all\'ARREMBAGGIO nessuno ci ha mai fermati.'),
+      L('benda', 'E io sono Occhio Benda. Con un occhio solo vedo più di voi con due. Il mio FORZIERE non si apre.'),
+      n('In tribuna d\'onore, accanto a Ferrante, è seduto un ragazzo con la maglia dorata.'),
+      L('scirocco', 'Sono venuto a vedere chi incontrerò in finale. Tito, torna sull\'isola.'),
+      L('tito', 'Scirocco... sei partito senza salutare. La nonna ti aspetta ancora, ogni sera, con la lanterna accesa.'),
+      L('scirocco', 'Il calcio vero non sta su un\'isola. Sta dove ci sono i soldi. Me l\'ha insegnato Ferrante.'),
+      L('nico', 'Tito, prima vinciamo questa. Poi a tuo fratello ci pensiamo insieme.'),
+    ],
+    script: [
+      { when: 'start', lines: [L('telecronista', 'Semifinale! Corsari di Levante contro Portobello: chi vince trova il Real Aurum in finale!')] },
+      { when: 'rivalTech', arg: 'arrembaggio', lines: [L('telecronista', 'ALL\'ARREMBAGGIO! Sciabola salta tutti come sul ponte di una nave!'), L('gigi', 'Ehi! Questo non è un veliero!')] },
+      { when: 'rivalTech', arg: 'bordata', lines: [L('sciabola', 'Cannoni pronti... FUOCO! BORDATA!'), L('tommaso', 'Il faro vede anche le palle di cannone!')] },
+      { when: 'rivalTech', arg: 'forziere', lines: [L('benda', 'Il forziere è chiuso. E la chiave l\'ho buttata in mare!')] },
+      { when: 'goalFor', lines: [L('scirocco', '...Non male, Tito. Non male per niente.')] },
+      { when: 'half', lines: [L('sciabola', 'Ehi, Vento. Anche a noi Ferrante ha offerto oro per perdere. Gli abbiamo risposto a cannonate.'), L('nico', 'Allora giochiamocela sul serio. Senza oro e senza paura!')] },
+    ],
+    win: [
+      L('sciabola', 'Abbiamo perso, ma da corsari onesti! In finale fategli vedere chi siete.'),
+      L('benda', 'Il forziere si è aperto... ed era pieno di bel calcio.'),
+      n('Dopo il fischio finale Nico zoppica: una brutta botta alla caviglia nell\'ultima azione.'),
+      L('rocca', 'La finale è tra tre giorni. Ghiaccio, riposo e niente eroismi. Capito, Vento?'),
+      L('nico', 'Niente eroismi, mister. Solo un piccolo miracolo.'),
+    ],
+    lose: [L('sciabola', 'Il bottino è nostro! Ma vi aspettiamo per la rivincita, marinai.')],
+  },
+  {
+    title: 'Oro e sale',
+    place: 'Finale della Coppa del Mare, Stadio Aurum',
+    objective: { kind: 'vinci' },
+    minutes: 70,
+    sky: 0xffc85a,
+    injured: { nico: 0.8 },
+    intro: [
+      t('EPISODIO 24', 'ORO E SALE'),
+      n('Stadio Aurum: tutto d\'oro, perfino i seggiolini. Da una parte i tifosi pagati da Ferrante, dall\'altra tutta Portobello con un tamburo gigante.'),
+      L('ferrante', 'Se vincete, la collina è vostra. Se perdete, domani arrivano le ruspe. E il piccolo Tito firma per il mio vivaio.'),
+      L('tito', 'Io non firmo niente!'),
+      L('lingotto', 'Lingotto, portiere. Cento milioni di clausola. LA CASSAFORTE non si scassina.'),
+      L('carati', 'Ci rivediamo, portuali. Il diamante, stavolta, è tagliato meglio.'),
+      L('scirocco', 'Tito, te lo dico per l\'ultima volta: questo non è un posto per te. Il mio TIRO SCIROCCO brucia l\'erba.'),
+      L('tito', 'Allora te lo dimostro in campo. Come fa Nico.'),
+      n('INFORTUNIO: Nico ha la caviglia gonfia e meno energia. Fai giocare anche Tito!'),
+    ],
+    script: [
+      { when: 'start', lines: [L('telecronista', 'La finale della Coppa del Mare! In palio non c\'è solo una coppa: c\'è il campo sulla collina!')] },
+      { when: 'rivalTech', arg: 'scirocco', lines: [L('telecronista', 'IL TIRO SCIROCCO! Un vento caldo attraversa tutto lo stadio!'), L('tommaso', 'Brucia... ma il faro non si spegne mai!')] },
+      { when: 'rivalTech', arg: 'miraggio', lines: [L('scirocco', 'Mi vedi? No: quello è un MIRAGGIO.')] },
+      { when: 'rivalTech', arg: 'cassaforte', lines: [L('lingotto', 'Combinazione sbagliata. Ritenta.')] },
+      { when: 'goalFor', lines: [L('ferrante', 'Impossibile! Ho pagato tutto... TUTTO!')] },
+      { when: 'half', lines: [L('scirocco', 'Tito... perché ti ostini? Ferrante ti darebbe una casa, dei soldi...'), L('tito', 'Io una casa ce l\'ho già. È sull\'isola, con la nonna e la lanterna. E adesso anche a Portobello.'), L('scirocco', '...')] },
+      {
+        when: 'late',
+        arg: 58,
+        unlock: 'marea',
+        refill: 'nico',
+        lines: [
+          L('nico', 'Tito! Il tuo tiro va e viene come il mare. Il mio è vento. Insieme...'),
+          L('tito', '...facciamo la MAREA! Quella che riporta tutti a casa!'),
+          L('nico', 'TIRO DELLA NUOVA MAREA!'),
+          n('NUOVA TECNICA: TIRO DELLA NUOVA MAREA, combo di Nico e Tito! L\'energia di Nico torna al massimo.'),
+        ],
+      },
+    ],
+    win: [
+      n('IL PORTOBELLO VINCE LA COPPA DEL MARE! IL CAMPO SULLA COLLINA È SALVO!'),
+      L('ferrante', 'No... Ho comprato tutto. Lo stadio, il traghetto, i giornali...'),
+      L('scirocco', 'Ma non hai comprato il mare, presidente. Quello non è in vendita. E da oggi nemmeno io.'),
+      L('scirocco', 'Tito... scusami. Ero partito per diventare il più forte e mi ero dimenticato perché.'),
+      L('tito', 'Allora torna a casa. La nonna ha tenuto la lanterna accesa tutte le sere.'),
+      L('nico', 'Domenica tutti sull\'Isola di Sale!'),
+    ],
+    lose: [L('ferrante', 'L\'oro vince sempre. Domani, ruspe.')],
+  },
+  {
+    title: 'La lanterna dell\'isola',
+    place: 'Isola di Sale, il campo sulla spiaggia',
+    objective: { kind: 'segna', n: 3 },
+    minutes: 58,
+    sky: 0xff9a6a,
+    teaches: ['scirocco'],
+    intro: [
+      t('EPISODIO 25', 'LA LANTERNA DELL\'ISOLA'),
+      n('L\'Isola di Sale: case bianche, saline che brillano e una lanterna sulla finestra più alta del paese. Dal traghetto scende tutta Portobello.'),
+      L('nonna', 'Scirocco... sei tornato. E hai portato tutti questi amici!'),
+      L('scirocco', 'Nonna. Scusami per tutte le sere che non sono venuto.'),
+      L('libeccio', 'Bentornato, ragazzo. Ma adesso si gioca: l\'isola contro il continente, come ogni estate. Io sto in porta, come cinquant\'anni fa.'),
+      L('marlin', 'E io sono arrivato in barca da Scogliamare. Oggi gioco con l\'isola: i pescatori stanno sempre con il mare!'),
+      L('ondina', 'Ondina Onda, cugina di Tito e Scirocco. La mia GIRANDOLA DI SALE fa girare la testa anche ai gabbiani.'),
+      L('sandro', 'Oggi al posto mio gioca Scirocco. Io faccio il tifo... e assaggio le cozze della nonna!'),
+      L('scirocco', 'Nico, da oggi il TIRO SCIROCCO soffia per il Portobello.'),
+      n('SCIROCCO ONDA SI UNISCE ALLA SQUADRA! Può usare il TIRO SCIROCCO.'),
+    ],
+    script: [
+      { when: 'start', lines: [L('telecronista', 'Dalla radio dell\'isola: oggi non c\'è una coppa in palio, c\'è una famiglia che si ritrova!')] },
+      { when: 'rivalTech', arg: 'girandola', lines: [L('ondina', 'Gira, gira, gira... GIRANDOLA!'), L('bea', 'Mi gira la testa... ma ti prendo lo stesso!')] },
+      { when: 'rivalTech', arg: 'conchiglia', lines: [L('libeccio', 'Mi chiudo come una conchiglia. Niente entra!')] },
+      { when: 'rivalTech', arg: 'arpionata', lines: [L('marlin', 'Un arpione per l\'isola!'), L('tommaso', 'Il faro è acceso anche qui!')] },
+      { when: 'goalFor', lines: [L('nonna', 'Bravi, bravi! Stasera cozze per tutti!')] },
+      { when: 'half', lines: [L('tito', 'Nico, a fine partita ti devo dire una cosa importante.'), L('nico', 'Dimmela adesso!'), L('tito', 'No. Prima i gol!')] },
+    ],
+    win: [
+      L('libeccio', 'Il continente ha vinto la partita, ma l\'isola ha vinto di più: ha ritrovato un nipote.'),
+      L('tito', 'Nico... quando sarò grande voglio la maglia numero 10. La tua.'),
+      L('nico', 'Allora te la tengo in caldo. Ma prima devi battermi!'),
+      L('maestro', 'Vedi, Nico? Una volta eri tu il ragazzo col pallone. Adesso c\'è qualcuno che ti guarda come tu guardavi me.'),
+      L('papa', 'Il vento ha trovato la marea. E la marea, figliolo, torna sempre.'),
+      n('Quella sera, sulla finestra più alta dell\'isola, le lanterne accese sono due.'),
+      t('FINE DEL QUARTO ARCO', 'LA NUOVA MAREA'),
+    ],
+    lose: [L('ondina', 'Si rigioca! Sull\'isola si gioca finché c\'è luce!')],
   },
 ];
 

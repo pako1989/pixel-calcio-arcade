@@ -100,6 +100,12 @@ export const TECHS: Record<string, Technique> = {
   leone: { id: 'leone', name: 'ARTIGLIO DEL LEONE', kind: 'blocco', power: 28, cost: 14, color: 0xd8a040, desc: 'Il capitano Rocca ruggisce e chiude la strada.', unlock: { ep: 15, pts: 240 } },
   crepuscolo: { id: 'crepuscolo', name: 'TIRO CREPUSCOLO', kind: 'tiro', power: 54, cost: 28, range: 50, partner: 'axel', color: 0xc05aff, desc: 'Combo: la luce di Nico e il vuoto di Axel.', unlock: { ep: 15, pts: 300 } },
   eterno: { id: 'eterno', name: 'TIRO DEL VENTO ETERNO', kind: 'tiro', power: 62, cost: 48, range: 80, color: 0xe8fff4, desc: 'Tutti i venti del mondo in un solo tiro.', unlock: { ep: 17 } },
+  // quarto arco: la nuova marea
+  risacca: { id: 'risacca', name: 'TIRO RISACCA', kind: 'tiro', power: 44, cost: 24, range: 45, color: 0x5ad8e8, desc: 'Va e viene come il mare: il portiere si sbilancia.', unlock: { ep: 19 } },
+  raffica: { id: 'raffica', name: 'SCIVOLATA RAFFICA', kind: 'blocco', power: 30, cost: 14, color: 0x9ae8ff, desc: 'Bea scivola come una folata di vento.', unlock: { ep: 20, pts: 280 } },
+  faro: { id: 'faro', name: 'PARATA DEL FARO', kind: 'parata', power: 40, cost: 24, color: 0xfff2a0, desc: 'Tommaso illumina la porta: vede ogni tiro.', unlock: { ep: 21 } },
+  marea: { id: 'marea', name: 'TIRO DELLA NUOVA MAREA', kind: 'tiro', power: 60, cost: 32, range: 65, partner: 'tito', color: 0x3fa8ff, desc: 'Combo: il vento di Nico e il mare di Tito.', unlock: { ep: 23 } },
+  scirocco: { id: 'scirocco', name: 'TIRO SCIROCCO', kind: 'tiro', power: 52, cost: 30, range: 60, color: 0xffa04a, desc: 'Scirocco calcia un vento caldo che brucia l\'erba.', unlock: { ep: 24 } },
   tuono: { id: 'tuono', name: 'TIRO TUONO', kind: 'tiro', power: 30, cost: 26, range: 45, color: 0xffe03a, desc: 'Un fulmine dal destro di Sandro.', unlock: { ep: 5 } },
   // --- degli avversari ---
   gattonero: { id: 'gattonero', name: 'PARATA DEL GATTO NERO', kind: 'parata', power: 24, cost: 18, color: 0x8a6aff, desc: '' },
@@ -128,16 +134,29 @@ export const TECHS: Record<string, Technique> = {
   giungla: { id: 'giungla', name: 'RUGGITO DELLA GIUNGLA', kind: 'parata', power: 38, cost: 22, color: 0x2fae5a, desc: '' },
   carnevale: { id: 'carnevale', name: 'SAMBA DEL CARNEVALE', kind: 'dribbling', power: 36, cost: 14, color: 0xff5aa0, desc: '' },
   tucano: { id: 'tucano', name: 'ALA DEL TUCANO', kind: 'parata', power: 30, cost: 20, color: 0xffd23f, desc: '' },
+  diamante: { id: 'diamante', name: 'TIRO DIAMANTE', kind: 'tiro', power: 44, cost: 26, range: 45, color: 0xc8f4ff, desc: '' },
+  rete: { id: 'rete', name: 'RETE DEL PESCATORE', kind: 'parata', power: 36, cost: 20, color: 0x8ab0a0, desc: '' },
+  arpionata: { id: 'arpionata', name: 'TIRO ARPIONE', kind: 'tiro', power: 46, cost: 26, range: 50, color: 0x6ac8d8, desc: '' },
+  lapillo: { id: 'lapillo', name: 'TIRO LAPILLO', kind: 'tiro', power: 48, cost: 28, range: 50, color: 0xff5a1a, desc: '' },
+  colata: { id: 'colata', name: 'COLATA LAVICA', kind: 'dribbling', power: 34, cost: 14, color: 0xff8a2a, desc: '' },
+  arrembaggio: { id: 'arrembaggio', name: 'ARREMBAGGIO', kind: 'dribbling', power: 36, cost: 14, color: 0xe8443a, desc: '' },
+  bordata: { id: 'bordata', name: 'TIRO BORDATA', kind: 'tiro', power: 50, cost: 28, range: 55, color: 0x3a3a48, desc: '' },
+  forziere: { id: 'forziere', name: 'PARATA DEL FORZIERE', kind: 'parata', power: 38, cost: 22, color: 0xc0882a, desc: '' },
+  cassaforte: { id: 'cassaforte', name: 'LA CASSAFORTE', kind: 'parata', power: 40, cost: 22, color: 0xd8b030, desc: '' },
+  miraggio: { id: 'miraggio', name: 'MIRAGGIO DEL DESERTO', kind: 'dribbling', power: 38, cost: 14, color: 0xffc85a, desc: '' },
+  girandola: { id: 'girandola', name: 'GIRANDOLA DI SALE', kind: 'dribbling', power: 34, cost: 12, color: 0xf2f2f2, desc: '' },
+  conchiglia: { id: 'conchiglia', name: 'PARATA DELLA CONCHIGLIA', kind: 'parata', power: 36, cost: 20, color: 0xffb0a0, desc: '' },
 };
 
 /** Le tecniche della tua squadra, nell'ordine in cui compaiono nel libro delle tecniche. */
-export const MY_TECHS = ['gabbiano', 'acciaio', 'vortice', 'muraglia', 'mezzaluna', 'passoluna', 'cometa', 'tuono', 'rondine', 'eclissi', 'tempesta', 'aurora', 'bastione', 'nova', 'zero', 'leone', 'vuoto', 'crepuscolo', 'eterno'];
+export const MY_TECHS = ['gabbiano', 'acciaio', 'vortice', 'muraglia', 'mezzaluna', 'passoluna', 'cometa', 'tuono', 'rondine', 'eclissi', 'tempesta', 'aurora', 'bastione', 'nova', 'zero', 'leone', 'vuoto', 'crepuscolo', 'eterno', 'risacca', 'raffica', 'faro', 'marea', 'scirocco'];
 
 /** Chi usa la tecnica (nella tua squadra). */
 export const TECH_OWNER: Record<string, string> = {
   gabbiano: 'nico', vortice: 'nico', cometa: 'nico', mezzaluna: 'nico', eclissi: 'nico', tempesta: 'nico', aurora: 'nico',
   passoluna: 'dario', acciaio: 'tommaso', rondine: 'tommaso', bastione: 'tommaso', nova: 'nico', muraglia: 'gigi', tuono: 'sandro',
   zero: 'leo', leone: 'rocca', vuoto: 'axel', crepuscolo: 'nico', eterno: 'nico',
+  risacca: 'tito', raffica: 'bea', faro: 'tommaso', marea: 'nico', scirocco: 'scirocco',
 };
 
 // ---------- salvataggio & campionato ----------
@@ -379,6 +398,8 @@ export interface MatchOpts {
   /** Energia massima ridotta (infortunio): id -> fattore. */
   injured?: Record<string, number>;
   seed?: number;
+  /** Si parte già con questo punteggio (per esempio sotto di due gol). */
+  startScore?: [number, number];
 }
 
 /** Posizioni di difesa (metri dalla tua porta) di chi aspetta l'attacco avversario. */
@@ -435,6 +456,7 @@ export class EpicMatch {
         this.energy[p.id] = m;
       }
     }
+    if (opts.startScore) this.score = [opts.startScore[0], opts.startScore[1]];
     this.kickoff(0);
   }
 
@@ -905,6 +927,13 @@ export const BONUS_GOALS: BonusGoal[] = [
   { kind: 'imbattuto' },
   { kind: 'tecniche', n: 2 },
   { kind: 'gol', n: 4 },
+  // quarto arco
+  { kind: 'gol', n: 3 },
+  { kind: 'duelli', n: 10 },
+  { kind: 'gol', n: 3 },
+  { kind: 'tecniche', n: 2 },
+  { kind: 'imbattuto' },
+  { kind: 'tecniche', n: 3 },
 ];
 
 export function bonusOf(ep: number): BonusGoal {

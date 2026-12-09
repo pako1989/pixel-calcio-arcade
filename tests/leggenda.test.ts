@@ -8,7 +8,7 @@ import { EPISODES, heroTeam, rivalTeam } from '../src/modes/leggendaStory';
 /** Gioca una partita intera con un giocatore "medio" che sceglie in modo semplice. */
 export function playBot(ep: number, seed: number, known: string[], assist = 4) {
   const e = EPISODES[ep];
-  const m = new EpicMatch(heroTeam(ep), rivalTeam(ep), { minutes: e.minutes, assist, known, injured: e.injured, seed });
+  const m = new EpicMatch(heroTeam(ep), rivalTeam(ep), { minutes: e.minutes, assist, known, injured: e.injured, startScore: e.startScore, seed });
   let guard = 0;
   const kinds: DefKind[] = ['contrasto', 'intercetto', 'blocco'];
   while (!m.over && guard++ < 2000) {
