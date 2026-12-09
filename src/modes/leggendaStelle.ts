@@ -30,7 +30,7 @@ export interface StarCard {
 }
 
 /** Il protagonista e i rivali più forti, i più rari da trovare. */
-const LEGENDS = ['nico', 'dario', 'rafa', 'nacho', 'erik', 'leo', 'axel', 'hoshi', 'theo', 'lukas'];
+const LEGENDS = ['nico', 'dario', 'rafa', 'nacho', 'erik', 'leo', 'axel', 'hoshi', 'theo', 'lukas', 'tito', 'scirocco'];
 /** Doppioni di personaggi che hanno già una carta (Dario con la maglia della Francia). */
 const SKIP = ['dariofr'];
 /** Personaggi con un nome nella storia ma senza tecniche. */
@@ -96,6 +96,12 @@ export const RECRUITS: Record<number, string[]> = {
   15: ['theo'],
   16: ['lukas', 'konrad'],
   17: ['caio'],
+  19: ['tito', 'carati'],
+  20: ['arpione', 'marlin'],
+  21: ['fumarola'],
+  22: ['sciabola', 'benda'],
+  23: ['scirocco', 'lingotto'],
+  24: ['ondina', 'libeccio'],
 };
 
 /** Si parte con i Ragazzi del Porto: sette carte per una squadra completa. */

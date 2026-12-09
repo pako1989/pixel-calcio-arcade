@@ -19,7 +19,7 @@ const READ = { dribbling: 'contrasto', passaggio: 'intercetto', tiro: 'blocco' }
 /** Un giocatore "medio": corre verso la porta col joystick e sceglie in modo semplice. */
 export function playField(ep: number, seed: number, assist = 4) {
   const e = EPISODES[ep];
-  const m = new FieldMatch(heroTeam(ep), rivalTeam(ep), { minutes: e.minutes, assist, known: knownAt(ep), injured: e.injured, seed });
+  const m = new FieldMatch(heroTeam(ep), rivalTeam(ep), { minutes: e.minutes, assist, known: knownAt(ep), injured: e.injured, startScore: e.startScore, seed });
   const kinds: DefKind[] = ['contrasto', 'intercetto', 'blocco'];
   let guard = 0;
   let stats = { contacts: 0, shots: 0, cpuShots: 0 };

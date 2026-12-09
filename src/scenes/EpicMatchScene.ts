@@ -192,6 +192,8 @@ export class EpicMatchScene extends Phaser.Scene {
       assist,
       known: this.stelle !== undefined ? starKnown(mine) : [...this.sv.learned],
       injured: this.ep.injured,
+      // episodi che iniziano in svantaggio (solo nella storia, non nei tornei)
+      startScore: this.stelle === undefined && !this.championshipMatchId ? this.ep.startScore : undefined,
       cpuPace: diff === 'facile' ? 0.88 : diff === 'difficile' ? 1.08 : 1,
     });
     if (this.ep.injured?.nico) this.m.teams[0].players.find((p) => p.id === 'nico')!.face.plaster = true;
@@ -710,7 +712,7 @@ export class EpicMatchScene extends Phaser.Scene {
     const [a, b] = this.m.teams;
     c.add(txt(this, W / 2 - 96, 11, a.short, 8, hex(a.colors.shirt === 0xf2f2f2 ? 0xffffff : a.colors.shirt)));
     c.add(txt(this, W / 2 + 96, 11, b.short, 8, hex(b.colors.shirt)));
-    this.scoreT = txt(this, W / 2, 11, '0 - 0', 12, '#ffffff');
+    this.scoreT = txt(this, W / 2, 11, `${this.m.score[0]} - ${this.m.score[1]}`, 12, '#ffffff');
     this.timeT = txt(this, W / 2, 24, "0'", 6, '#ffd23f');
     c.add([this.scoreT, this.timeT]);
     this.radar = this.add.graphics();

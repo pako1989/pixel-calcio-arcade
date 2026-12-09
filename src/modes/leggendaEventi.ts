@@ -31,6 +31,8 @@ export interface PreEvent {
   from?: number;
   /** Episodi in cui non può capitare (per esempio quando Dario gioca con la Francia). */
   not?: number[];
+  /** Ultimo episodio (indice) in cui può capitare: alcuni personaggi poi escono dalla storia. */
+  to?: number;
   intro: LgLine[];
   choices: EventChoice[];
 }
@@ -126,6 +128,7 @@ export const PRE_EVENTS: PreEvent[] = [
     id: 'quaderno',
     title: 'IL QUADERNO DI KANE',
     from: 15,
+    to: 18,
     intro: [L('axel', 'Ho preso il quaderno di mio padre. Ci sono i numeri di ogni avversario. Lo leggiamo... o lo strappiamo?')],
     choices: [
       { label: 'LO LEGGIAMO', sub: 'DUELLI +5  ENERGIA -6%', fx: { assist: 5, team: 0.94 }, after: [L('leo', 'Il loro destro non passa mai a sinistra. Interessante...')] },
@@ -136,6 +139,7 @@ export const PRE_EVENTS: PreEvent[] = [
     id: 'stampa',
     title: 'CONFERENZA STAMPA',
     from: 14,
+    to: 18,
     intro: [L('ct', 'Vento, ci sono cinquanta giornalisti di là. Vogliono una frase per i titoli di domani.')],
     choices: [
       { label: 'PROMETTO IL GOL', sub: 'NICO +15%  DUELLI -2', fx: { nico: 1.15, assist: -2 }, after: [L('nico', 'Scrivete pure: oggi segno io!'), L('ct', 'Adesso però devi farlo davvero...')] },
@@ -152,6 +156,48 @@ export const PRE_EVENTS: PreEvent[] = [
       { label: 'GRAZIE, KENTA', sub: 'NICO +10%', fx: { nico: 1.1 }, after: [L('nico', 'Lo terrò per dopo il Mondiale. Oggi mi serve tutta l\'energia!')] },
     ],
   },
+  // ---------- quarto arco ----------
+  {
+    id: 'lanterna',
+    title: 'NOSTALGIA DI CASA',
+    from: 19,
+    intro: [L('tito', 'Stanotte non ho dormito. Pensavo alla nonna e alla sua lanterna sull\'isola...')],
+    choices: [
+      { label: 'CHIAMIAMO LA NONNA', sub: 'ENERGIA +10%', fx: { team: 1.1 }, after: [L('nonna', 'Tito, gioca col sorriso. La lanterna è accesa anche per te!'), L('tito', 'Adesso sì che posso correre!')] },
+      { label: 'CORSA SULLA SPIAGGIA', sub: 'DUELLI +4  ENERGIA -6%', fx: { assist: 4, team: 0.94 }, after: [L('nico', 'Dieci giri di spiaggia, Tito! La nostalgia scappa via col vento.')] },
+    ],
+  },
+  {
+    id: 'busta',
+    title: 'LA BUSTA DORATA',
+    from: 19,
+    to: 23,
+    intro: [L('ferrante', 'Vento, una piccola busta per te. Scarpe d\'oro, contratto d\'oro... basta giocare un po\' più piano, oggi.')],
+    choices: [
+      { label: 'LA STRAPPO', sub: 'NICO +15%  DUELLI -1', fx: { nico: 1.15, assist: -1 }, after: [L('nico', 'Strappata davanti a tutti! Il Portobello non è in vendita!')] },
+      { label: 'LA RIMANDO INDIETRO', sub: 'DUELLI +3', fx: { assist: 3 }, after: [L('bea', 'Con un biglietto: "Ci vediamo in campo." Molto elegante.')] },
+    ],
+  },
+  {
+    id: 'cozze',
+    title: 'LA SAGRA DELLE COZZE',
+    from: 19,
+    intro: [L('gigi', 'Al porto c\'è la sagra delle cozze! Ne mangiamo un piatto prima della partita?')],
+    choices: [
+      { label: 'UN PIATTO A TESTA', sub: 'ENERGIA +12%  DUELLI -2', fx: { team: 1.12, assist: -2 }, after: [L('gigi', 'Buonissime! Adesso però mi sento un po\' una cozza anch\'io...')] },
+      { label: 'DOPO LA PARTITA', sub: 'DUELLI +2', fx: { assist: 2 }, after: [L('tommaso', 'Le cozze si mangiano per festeggiare. Prima vinciamo.')] },
+    ],
+  },
+  {
+    id: 'mister',
+    title: 'LA LAVAGNA DI ROCCA',
+    from: 19,
+    intro: [L('rocca', 'Da allenatore ho una sola domanda, capitano: oggi lavagna o cuore?')],
+    choices: [
+      { label: 'LAVAGNA', sub: 'DUELLI +5  ENERGIA -7%', fx: { assist: 5, team: 0.93 }, after: [L('rocca', 'Frecce, cerchi e croci. Chi sbaglia la diagonale fa le flessioni!')] },
+      { label: 'CUORE', sub: 'NICO +10%  ENERGIA +5%', fx: { nico: 1.1, team: 1.05 }, after: [L('rocca', 'Cuore, allora. Il cuore non si allena: si porta in campo.')] },
+    ],
+  },
 ];
 
 /** Dal terzo episodio in poi succede qualcosa quasi sempre; prima, solo ogni tanto. */
@@ -162,6 +208,6 @@ export function eventChance(ep: number): number {
 /** Sceglie un imprevisto (o nessuno), senza ripetere l'ultimo. `rnd` restituisce un numero tra 0 e 1. */
 export function pickEvent(ep: number, rnd: () => number, last?: string): PreEvent | null {
   if (rnd() >= eventChance(ep)) return null;
-  const pool = PRE_EVENTS.filter((e) => e.id !== last && ep >= (e.from ?? 0) && !e.not?.includes(ep));
+  const pool = PRE_EVENTS.filter((e) => e.id !== last && ep >= (e.from ?? 0) && ep <= (e.to ?? Infinity) && !e.not?.includes(ep));
   return pool[Math.min(pool.length - 1, Math.floor(rnd() * pool.length))];
 }
