@@ -1,4 +1,5 @@
 import type { MatchConfig, MatchResult } from '../sim/types';
+import type { NumeriPortiere } from '../sim/portiere';
 import type { MatchTally } from './tally';
 import type { CronacaLine } from './cronaca';
 
@@ -11,7 +12,9 @@ export type ModeId = 'quick' | 'torneo' | 'missioni' | 'mito' | 'conquista' | 'w
   | 'sfida'
   | 'duo'
   /** Calcio di strada: campetti del rione, bande, regole di strada. */
-  | 'strada';
+  | 'strada'
+  /** Vita da portiere: tutta la partita in porta, con la sua storia. */
+  | 'portiere';
 
 export interface ModeInfo {
   id: ModeId;
@@ -65,6 +68,8 @@ export interface MatchOutcome {
   tally: MatchTally;
   /** Punti stile della squadra umana (dribbling, tunnel, gol speciali). */
   style?: number;
+  /** Numeri del portiere guidato dal giocatore (Vita da portiere). */
+  portiere?: NumeriPortiere;
   /** Momenti chiave della telecronaca scritta. */
   cronaca?: CronacaLine[];
 }

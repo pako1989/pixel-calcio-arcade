@@ -7,6 +7,7 @@ import { CITIES, conquistaLaunch, cqCast, fillCq, type CqLine } from '../modes/c
 import { fillWt, WORLD_STAGES, wtCast, wtLaunch, type WtLine } from '../modes/worldTour';
 import type { MatchLaunch } from '../modes/modes';
 import { CAMPETTI, FINAL_IDX, fillStrada, stradaCast, stradaLaunch, type StradaLine } from '../modes/strada';
+import { CAPITOLI, CAPITOLO_FINALE, fillPortiere, portiereCast, portiereLaunch, type PortiereLine } from '../modes/portiere';
 import { today } from '../modes/daily';
 import { frameIndex, makePlayerSheet } from '../gfx/sprites';
 import { backToScene, fixKits, startMatch } from './demo';
@@ -24,9 +25,9 @@ export interface StoryData {
   /** Capitolo a cui appartengono le battute (per divise e ritratti). */
   step: number;
   /** Dopo i dialoghi: si gioca la partita o si torna alla pagina della modalità. */
-  then: 'match' | 'career' | 'conquista' | 'worldtour' | 'strada';
+  then: 'match' | 'career' | 'conquista' | 'worldtour' | 'strada' | 'portiere';
   /** Storia di "Diventa un mito", "Quartiere contro Città" o "Street World Tour". */
-  saga?: 'mito' | 'conquista' | 'pro' | 'worldtour' | 'strada';
+  saga?: 'mito' | 'conquista' | 'pro' | 'worldtour' | 'strada' | 'portiere';
   /** Tappa appena vinta (per l'animazione sulla mappa). */
   celebrate?: number;
 }
@@ -110,6 +111,17 @@ export class StoryScene extends Phaser.Scene {
         cast: (l) => stradaCast(sd, idx, l as StradaLine),
         launch: () => stradaLaunch(sd, idx, fixKits, today()),
         back: 'strada',
+      };
+    }
+    if (this.d.saga === 'portiere') {
+      const ps = load().portiere!;
+      const idx = Math.min(this.d.step, CAPITOLO_FINALE);
+      return {
+        place: CAPITOLI[idx].place,
+        fill: (t) => fillPortiere(t, ps),
+        cast: (l) => portiereCast(ps, idx, l as PortiereLine),
+        launch: () => portiereLaunch(ps, idx, fixKits),
+        back: 'portiere',
       };
     }
     if (this.d.saga === 'pro') {
@@ -246,6 +258,6 @@ export class StoryScene extends Phaser.Scene {
     const src = this.source();
     const launch = this.d.then === 'match' ? src.launch() : null;
     if (launch) startMatch(this, launch);
-    else backToScene(this, src.back, this.d.saga === 'conquista' || this.d.saga === 'worldtour' || this.d.saga === 'strada' ? { celebrate: this.d.celebrate } : undefined);
+    else backToScene(this, src.back, this.d.saga === 'conquista' || this.d.saga === 'worldtour' || this.d.saga === 'strada' || this.d.saga === 'portiere' ? { celebrate: this.d.celebrate } : undefined);
   }
 }

@@ -5,6 +5,8 @@ import { aiThink, aiGoalkeeper, chooseHumanPassTarget, decideAiActions } from '.
 import { applyWeather } from '../data/weather';
 import { tryStoneHand, updateSpecials, useSpecial, specialsOf, SPECIALS } from './specials';
 import { makeBench, type Reserve } from './bench';
+import { corsiaDi, Memoria, type Azione, type Giocata } from './memoria';
+import { lancio, minaccia, nuoviNumeri, portiereUmano, TENUTA_MAX, type NumeriPortiere } from './portiere';
 import { startRestart, updateRestart, type Restart } from './restarts';
 import { duelRatio, physOf, paceOf, passAimErr, passPowerMul, shotAimErr, shotPowerMul } from './abilita';
 
@@ -197,6 +199,18 @@ export class MatchSim {
   stylePoints: [number, number] = [0, 0];
   private tunnelCand: { team: 0 | 1; opp: number; by: Player } | null = null;
   scorers: MatchResult['scorers'] = [];
+  /** Portiere umano: numeri della partita, ordine "STRETTI!" attivo e lancio lungo in volo (secondi). */
+  numeriPortiere: NumeriPortiere = nuoviNumeri();
+  ordineT = 0;
+  ordineCd = 0;
+  lancioInVolo = 0;
+  /** L'ultimo a toccare palla, portiere umano escluso (per le uscite fuori area). */
+  private toccoPrima: Player | null = null;
+  /** Avversari che imparano: cosa ha capito la CPU del gioco dell'umano (null = spento). */
+  memoria: Memoria | null = null;
+  /** Azione d'attacco dell'umano in corso: da dove è entrata, com'è arrivata, da quanto uno tiene palla. */
+  private azione: { corsia: Giocata | null; filtrante: number; tieni: number; chi: Player | null } = { corsia: null, filtrante: -99, tieni: 0, chi: null };
+  private tiroVisto: Azione | null = null;
   readonly diff: [DiffParams, DiffParams];
 
   constructor(readonly cfg: MatchConfig) {
@@ -247,6 +261,7 @@ export class MatchSim {
       this.stats.fouls = [0, 0];
       this.stats.corners = [0, 0];
     }
+    if (cfg.impara && cfg.humanTeam !== null && !cfg.twoPlayer) this.memoria = new Memoria(cfg.difficulty, cfg.ricordi);
     this.setupKickoff();
     this.events.push({ type: 'whistle', kind: 'start' });
   }
@@ -464,6 +479,7 @@ export class MatchSim {
       superGoal: b.superShot && !b.special,
       special: b.special && b.special.id !== 'arcobaleno' ? b.special.id : undefined,
     });
+    if (!own && team === this.humanTeam) this.osserva(1, b.y, isBanked, isLong);
     this.tunnelCand = null;
     if (!own && scorerP && b.shotFrom) {
       if (isLong) this.trick('lontano', scorerP, b.x, b.y);
@@ -480,6 +496,60 @@ export class MatchSim {
       p.setState(p.team === team ? 'celebrate' : 'sad', 0);
     }
     this.kickoffTeam = team === 0 ? 1 : 0;
+  }
+
+  // ---------- avversari che imparano ----------
+  /** Livello della contromisura della squadra `team` contro una giocata dell'umano (0 = nessuna). */
+  contro(team: 0 | 1, g: Giocata): number {
+    if (!this.memoria || this.isHumanTeam(team)) return 0;
+    return this.memoria.livello(g);
+  }
+
+  /** Segue l'azione dell'umano: corsia d'ingresso nella trequarti e chi porta palla da solo. */
+  private seguiAzione(dt: number) {
+    if (!this.memoria || this.humanTeam === null) return;
+    this.memoria.passa(dt);
+    const a = this.azione;
+    const o = this.ball.owner;
+    if (!o) return;
+    if (o.team !== this.humanTeam) {
+      a.corsia = null;
+      a.filtrante = -99;
+      a.tieni = 0;
+      a.chi = null;
+      return;
+    }
+    if (a.chi !== o) {
+      a.chi = o;
+      a.tieni = 0;
+    }
+    a.tieni += dt;
+    const nx = this.toTeamX(o.team, o.x);
+    if (nx < 0.55) a.corsia = null;
+    else if (nx > 0.62 && !a.corsia) a.corsia = corsiaDi(o.y, this.H);
+  }
+
+  /** Fotografa come si è arrivati al tiro (chiamata quando l'umano calcia in porta). */
+  private leggiTiro(p: Player, volo: boolean) {
+    this.tiroVisto = null;
+    if (!this.memoria || p.team !== this.humanTeam) return;
+    // con un solo giocatore controllato contano solo i suoi tiri
+    if (this.locked && !this.isHuman(p)) return;
+    const a = this.azione;
+    const modo: Giocata = volo ? 'volo' : this.elapsed - a.filtrante < 3 ? 'filtrante' : a.tieni > 2.8 ? 'solo' : 'manovra';
+    this.tiroVisto = { corsia: a.corsia ?? corsiaDi(p.y, this.H), modo };
+  }
+
+  /** La CPU prende nota di una conclusione dell'umano: gol (peso 1) o tiro parato (meno). */
+  private osserva(peso: number, y: number, sponda: boolean, lontano: boolean) {
+    const t = this.tiroVisto;
+    if (!this.memoria || !t) return;
+    this.tiroVisto = null;
+    this.memoria.vedi(y < this.H / 2 ? 'alto' : 'basso', peso);
+    this.memoria.vedi(t.corsia, peso);
+    this.memoria.vedi(sponda ? 'sponda' : lontano && t.modo !== 'volo' ? 'lontano' : t.modo, peso);
+    const nuove = this.memoria.novita();
+    if (nuove.length) this.events.push({ type: 'capito', giocata: nuove[0], team: this.humanTeam === 0 ? 1 : 0 });
   }
 
   get result(): MatchResult {
@@ -770,6 +840,8 @@ export class MatchSim {
     this.updatePowerUps(dt);
     updateSpecials(this, dt);
     this.updateCpuTactic(dt);
+    this.seguiAzione(dt);
+    this.seguiPortiere(dt);
     if (this.callT > 0) this.callT -= dt;
 
     // decisioni
@@ -856,7 +928,8 @@ export class MatchSim {
       if (this.charging && shootReleased) {
         this.charging = false;
         const dir = mag > 0.15 ? Math.atan2(input.my, input.mx) : h.facing;
-        this.shoot(h, dir, 0.3 + this.charge * 0.7, true);
+        if (this.daPortiere && this.toTeamX(h.team, h.x) < 0.5) lancio(this, h, mag > 0.15 ? dir : h.team === 0 ? 0 : Math.PI, this.charge);
+        else this.shoot(h, dir, 0.3 + this.charge * 0.7, true);
         this.charge = 0;
         return;
       }
@@ -891,6 +964,10 @@ export class MatchSim {
       this.charge = 0;
       this.passCharging = false;
       this.passHold = 0;
+      if (this.daPortiere) {
+        portiereUmano(this, h, input, { tuffo: shootPressed, ordine: passPressed });
+        return;
+      }
       if (shootPressed && h.canAct) {
         const gx = this.oppGoalX(h.team);
         const toGoal = Math.atan2(this.H / 2 - h.y, gx - h.x);
@@ -920,6 +997,56 @@ export class MatchSim {
   /** Il giocatore controlla sempre lo stesso calciatore. */
   get locked(): boolean {
     return this.cfg.lockHuman !== undefined;
+  }
+
+  /** Il giocatore è il portiere per tutta la partita. */
+  get daPortiere(): boolean {
+    return this.locked && !!this.human?.isGK;
+  }
+
+  /** Tiro in arrivo sul portiere umano (per il segnale in campo), o null. */
+  get tiroInArrivo() {
+    const h = this.human;
+    return this.daPortiere && h && this.phase === 'play' ? minaccia(this, h) : null;
+  }
+
+  /** La CPU prende nota di un'uscita riuscita del portiere umano. */
+  notaUscita() {
+    if (!this.memoria || this.humanTeam === null) return;
+    this.memoria.vedi('uscite', 0.8);
+    const nuove = this.memoria.novita();
+    if (nuove.length) this.events.push({ type: 'capito', giocata: nuove[0], team: this.humanTeam === 0 ? 1 : 0 });
+  }
+
+  /** Portiere umano: tempi dell'ordine, lancio in volo e palla tenuta troppo a lungo. */
+  private seguiPortiere(dt: number) {
+    if (!this.daPortiere) return;
+    const h = this.human!;
+    this.ordineT = Math.max(0, this.ordineT - dt);
+    this.ordineCd = Math.max(0, this.ordineCd - dt);
+    const o = this.ball.owner;
+    if (this.lancioInVolo > 0) {
+      this.lancioInVolo -= dt;
+      if (o && o !== h) {
+        this.lancioInVolo = 0;
+        if (o.team === h.team) {
+          this.numeriPortiere.lanciOk++;
+          this.events.push({ type: 'lancio', team: h.team, idx: h.idx, x: o.x, y: o.y });
+        }
+      }
+    }
+    if (o === h && this.toccoPrima && this.toccoPrima.team !== h.team && !this.inOwnBox(h.team, h.x, h.y)) {
+      // palla rubata o recuperata fuori area, da libero
+      this.numeriPortiere.uscite++;
+      this.events.push({ type: 'uscita', team: h.team, idx: h.idx, x: h.x, y: h.y, duello: false });
+      this.notaUscita();
+    }
+    if (o === h) this.toccoPrima = null;
+    else if (this.ball.lastTouch && this.ball.lastTouch !== h) this.toccoPrima = this.ball.lastTouch;
+    if (o === h && h.holdT > TENUTA_MAX && this.inOwnBox(h.team, h.x, h.y)) {
+      this.charging = this.passCharging = false;
+      lancio(this, h, h.team === 0 ? 0 : Math.PI, 0.7);
+    }
   }
 
   setHuman(idx: number) {
@@ -1199,6 +1326,7 @@ export class MatchSim {
       shootDir -= Math.sign(spin) * 0.09;
     }
     const bz = this.ball.z;
+    this.leggiTiro(p, true);
     this.kickBall(p, shootDir, speed, vz, spin);
     const b = this.ball;
     b.z = clamp(bz, 6, 26);
@@ -1325,6 +1453,7 @@ export class MatchSim {
       p.comboT = 0;
       this.events.push({ type: 'combo', team, idx: p.idx, x: p.x, y: p.y });
     }
+    this.leggiTiro(p, false);
     this.kickBall(p, dir, speed, vz, spin);
     const b = this.ball;
     b.shotFrom = { x: p.x, y: p.y };
@@ -1400,6 +1529,7 @@ export class MatchSim {
     }
     b.passTarget = target;
     b.through = mode;
+    if (p.team === this.humanTeam) this.azione.filtrante = this.elapsed;
     // il compagno scatta verso il punto di arrivo senza aspettare la prossima decisione
     if (!this.isHuman(target)) {
       target.tx = tx;
@@ -1466,7 +1596,7 @@ export class MatchSim {
     }
     const before = p.energy;
     p.energy = Math.min(1, before + amount * mult);
-    if (before < 1 && p.energy >= 1 && !p.isGK) {
+    if (before < 1 && p.energy >= 1 && (!p.isGK || this.isHuman(p))) {
       const sp = specialsOf(this, p);
       const best = sp[0] ? SPECIALS[sp[0]].name : '';
       this.events.push({ type: 'specialReady', team: p.team, idx: p.idx, pid: p.id, who: p.def.name, name: best });
@@ -2157,7 +2287,8 @@ export class MatchSim {
     let bestD = 11;
     for (const p of this.players) {
       if (!p.canAct || p.kickCd > 0 || p.pickupCd > 0) continue;
-      if (p.isGK) continue; // il portiere ha la sua logica di parata/presa
+      // il portiere ha la sua logica di parata/presa; quello umano fuori area gioca coi piedi
+      if (p.isGK && !(this.isHuman(p) && !this.inOwnBox(p.team, p.x, p.y))) continue;
       const reach = b.z < 14;
       if (!reach) continue;
       const d = dist(p, b);
@@ -2243,17 +2374,21 @@ export class MatchSim {
   keeperContact(gk: Player) {
     const b = this.ball;
     if (gk.saveCd > 0 || gk.kickCd > 0) return;
+    const umano = this.isHuman(gk);
+    const pietra = umano && gk.spKind === 'pietra' && gk.spT > 0;
+    const doti = gk.def.portiere;
     const diving = gk.state === 'dive';
     if (b.owner) {
       // duello a tu per tu: se l'attaccante è a contatto diretto, il portiere esce basso e toglie la palla
       const att = b.owner;
       if (att.team === gk.team || att.isGK) return;
-      const reach1v1 = diving ? 14 : 11;
+      const reach1v1 = (diving ? 14 : 11) + (doti?.uscite ?? 0) * 0.5 + (pietra ? 3 : 0);
       if (dist(gk, b) > reach1v1 && dist(gk, att) > reach1v1 + 1) return;
       const kp = gk.def.stats.keeping * this.diff[gk.team].keeper;
       const ctrl = att.def.stats.control;
       const winProb = clamp(0.68 * (kp / (ctrl * 0.8 + 0.2)), 0.36, 0.92);
-      if (!this.rng.chance(winProb)) {
+      const uscita = umano ? (diving ? 0.12 : 0.02) + (doti?.uscite ?? 0) * 0.035 : 0;
+      if (!pietra && !this.rng.chance(Math.min(0.96, winProb + uscita))) {
         gk.saveCd = 0.5; // l'attaccante riesce a saltarlo per un attimo
         return;
       }
@@ -2283,7 +2418,7 @@ export class MatchSim {
       return;
     }
 
-    const reach = diving ? 13 : 9;
+    const reach = (diving ? 13 : 9) + (umano ? 1 + (diving ? (doti?.tuffo ?? 0) * 0.6 : 0) : 0) + (pietra ? 5 : 0);
     if (b.z > (diving ? 30 : 24)) return;
     const d = dist(gk, b);
     if (d > reach) return;
@@ -2294,7 +2429,7 @@ export class MatchSim {
     if (shotFromOpp && s > 200) {
       // probabilità di parare
       // Mano di Pietra: con energia piena il portiere ferma da solo il tiro pericoloso
-      if ((b.superShot || b.fire || s > 380) && tryStoneHand(this, gk)) {
+      if (pietra || ((b.superShot || b.fire || s > 380) && !umano && tryStoneHand(this, gk))) {
         this.keeperCatch(gk);
         this.events.push({ type: 'save', x: b.x, y: b.y, catch: true, team: gk.team, idx: gk.idx });
         return;
@@ -2314,11 +2449,14 @@ export class MatchSim {
       if (b.special?.id === 'gemello') p *= 0.7;
       if (b.fire) p *= 0.6;
       if (b.giant) p *= 0.72;
+      // il tempismo è del giocatore: se ci arriva, soprattutto in tuffo, la prende più spesso
+      if (umano) p = p * 1.06 + (diving ? 0.15 : 0.03);
       if (!this.rng.chance(clamp(p, 0.1, 0.97))) {
         gk.saveCd = 1;
         return; // battuto!
       }
-      const canCatch = !b.fire && !b.superShot && !b.giant && s < 330 * kp;
+      if (b.isShot && b.lastTouch?.team === this.humanTeam) this.osserva(0.4, b.y, b.banked, !!from && Math.abs(from.x - this.ownGoalX(gk.team)) > 330);
+      const canCatch = !b.fire && !b.superShot && !b.giant && s < (umano ? 390 : 330) * kp;
       if (canCatch) {
         this.keeperCatch(gk);
         this.addEnergy(gk, 0.35);
@@ -2564,7 +2702,7 @@ export class MatchSim {
     this.passHold = 0;
     const human = this.humanTeam;
     // la mini-sfida si gioca se tocca all'umano tirare o parare; con un solo giocatore controllato solo se tira lui
-    const interactive = human !== null && !this.second && (!this.locked || (taker.team === human && taker.idx === this.cfg.lockHuman));
+    const interactive = human !== null && !this.second && (!this.locked || (taker.team === human && taker.idx === this.cfg.lockHuman) || (defTeam === human && this.isHuman(keeper)));
     this.penalty = { taker, keeper, team: taker.team, interactive };
     this.phase = 'penalty';
     this.phaseT = 2.4;
@@ -2629,6 +2767,10 @@ export class MatchSim {
     b.y = keeper.y;
     this.keeperCatch(keeper);
     if (outcome === 'parato') {
+      if (this.isHuman(keeper)) {
+        this.numeriPortiere.parate++;
+        this.numeriPortiere.rigori++;
+      }
       this.events.push({ type: 'save', x: keeper.x, y: keeper.y, catch: true, team: keeper.team, idx: keeper.idx });
     }
   }

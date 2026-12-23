@@ -3,6 +3,7 @@ import { MatchSim } from '../sim/match';
 import type { Player } from '../sim/entities';
 import type { SimEvent } from '../sim/entities';
 import { chooseHumanPassTarget } from '../sim/ai';
+import { TENUTA_MAX } from '../sim/portiere';
 import { restartLanding } from '../sim/restarts';
 import { drawBlock, drawCrowd, drawGoals, drawObstacle, drawPitch, MARGIN, THEMES, Z_SCALE, BAR_H } from '../gfx/pitchArt';
 import { GOAL_DEPTH, PASS_LOB_T, PASS_THROUGH_T } from '../sim/match';
@@ -14,7 +15,8 @@ import { Controls } from '../input/controls';
 import type { MatchLaunch } from '../modes/modes';
 import type { PenaltyData } from './PenaltyScene';
 import { demoLaunch, fixKits } from './demo';
-import { load, progressOf } from '../save/storage';
+import { load, progressOf, salvaRicordi } from '../save/storage';
+import { GIOCATE } from '../sim/memoria';
 import { ballTint, equipped, GROWTH_MODES, grownTeam, isRival, kitVariant } from '../modes/progress';
 import { TallyTracker } from '../modes/tally';
 import { Cronaca, type CronacaLine } from '../modes/cronaca';
@@ -205,7 +207,7 @@ export class MatchScene extends Phaser.Scene {
     data = { ...data, config: { ...data.config, specials: !data.demo && (!!data.forceSpecials || load().settings.specials !== false) } };
     if (data.demo || data.config.humanTeam !== 0) return data;
     const st = load().settings;
-    const cfg = { ...data.config, realRules: st.realRules !== false, fouls: st.fouls, penaltyKicks: st.penaltyKicks !== false, fatigue: data.config.fatigue ?? st.fatigue !== false };
+    const cfg = { ...data.config, realRules: st.realRules !== false, fouls: st.fouls, penaltyKicks: st.penaltyKicks !== false, fatigue: data.config.fatigue ?? st.fatigue !== false, impara: st.impara !== false, ricordi: load().ricordi?.[data.config.away.id] };
     const p = progressOf();
     this.ballSkin = equipped(p, 'pallone');
     this.celebration = equipped(p, 'esultanza');
@@ -495,7 +497,7 @@ export class MatchScene extends Phaser.Scene {
     cam.setRoundPixels(true);
     // nella Partita grande (11 contro 11) si inquadra più campo
     // in due sullo stesso telefono si inquadra più campo: ognuno deve vedere il suo giocatore
-    cam.setZoom(this.launch.demo ? 1 : sim.teamSize > 5 ? 0.95 : sim.second ? 1.05 : 1.3);
+    cam.setZoom(this.launch.demo ? 1 : sim.teamSize > 5 ? 0.95 : sim.second ? 1.05 : sim.daPortiere ? 1.15 : 1.3);
     this.baseZoom = cam.zoom;
     this.camPt = { x: W / 2, y: H / 2 };
     cam.centerOn(W / 2, H / 2);
@@ -996,16 +998,18 @@ export class MatchScene extends Phaser.Scene {
       this.endT += dt;
       if (this.endT > 2.6 && !this.finished) {
         this.finished = true;
+        if (this.sim.memoria) salvaRicordi(this.launch.config.away.id, this.sim.memoria.daRicordare());
+        const portiere = this.sim.daPortiere ? this.sim.numeriPortiere : undefined;
         if (this.launch.demo) this.scene.restart(demoLaunch());
         else {
           this.scene.stop('hud');
           const r = this.sim.result;
           if (this.launch.penalties && r.score[0] === r.score[1]) {
             // pareggio: si va ai rigori
-            this.scene.launch('penalties', { outcome: { launch: this.origLaunch, result: r, tally: this.tally.t, style: this.sim.stylePoints[0], cronaca: this.cronaca.highlights() } });
+            this.scene.launch('penalties', { outcome: { launch: this.origLaunch, portiere, result: r, tally: this.tally.t, style: this.sim.stylePoints[0], cronaca: this.cronaca.highlights() } });
           } else {
             music.stop(0.3);
-            this.scene.launch('result', { launch: this.origLaunch, result: r, tally: this.tally.t, style: this.sim.stylePoints[0], cronaca: this.cronaca.highlights() });
+            this.scene.launch('result', { launch: this.origLaunch, portiere, result: r, tally: this.tally.t, style: this.sim.stylePoints[0], cronaca: this.cronaca.highlights() });
           }
         }
       }
@@ -1057,7 +1061,10 @@ export class MatchScene extends Phaser.Scene {
     let good = true;
     const pick = (a: string[]) => a[this.liveN++ % a.length];
     if (e.type === 'goal' && e.team === 0 && (this.tally.t.players[0][spot]?.assists ?? 0) > assistsBefore) label = pick(LIVE.assist);
-    else if (mine && e.type === 'pass') label = pick(LIVE.pass);
+    else if (mine && e.type === 'uscita') label = pick(LIVE.exit);
+    else if (mine && e.type === 'lancio') label = pick(LIVE.launch);
+    else if (mine && e.type === 'save') label = pick(LIVE.save);
+    else if (mine && e.type === 'pass' && !this.sim.daPortiere) label = pick(LIVE.pass);
     else if (mine && e.type === 'shot') label = pick(LIVE.shot);
     else if (mine && (e.type === 'steal' || (e.type === 'tackle' && e.won))) label = pick(LIVE.win);
     else if (mine && e.type === 'tackle' && !e.won) {
@@ -1201,6 +1208,30 @@ export class MatchScene extends Phaser.Scene {
           });
           if (navigator.vibrate) navigator.vibrate(mine ? [60, 40, 120] : 80);
         }
+        break;
+      }
+      case 'capito': {
+        const g = GIOCATE[e.giocata];
+        if (demo) break;
+        sfx.superReady();
+        this.msg({ text: 'TI HANNO CAPITO!', sub: `${g.nome}: ${g.consiglio}`, color: '#ff9a5a', ms: 2600 });
+        break;
+      }
+      case 'uscita':
+        if (!quiet) sfx.tackle();
+        this.fx.stars.explode(10, e.x, e.y - 8);
+        this.msg({ text: 'USCITA!', color: '#5be37d', ms: 900 });
+        break;
+      case 'lancio':
+        this.fx.stars.explode(8, e.x, e.y - 8);
+        break;
+      case 'ordine': {
+        if (!quiet) sfx.whistle(1);
+        const c = this.add
+          .text(e.x, e.y - 34, 'STRETTI!', { fontFamily: '"Press Start 2P", monospace', fontSize: '9px', color: '#5be37d', stroke: '#1a1222', strokeThickness: 3, resolution: 3 })
+          .setOrigin(0.5, 1)
+          .setDepth(5000);
+        this.tweens.add({ targets: c, y: e.y - 48, alpha: { from: 1, to: 0 }, duration: 1300, ease: 'Sine.easeOut', onComplete: () => c.destroy() });
         break;
       }
       case 'save':
@@ -1473,7 +1504,7 @@ export class MatchScene extends Phaser.Scene {
         this.fx.dust.explode(8, e.x, e.y);
         if (!demo) {
           const mine = this.sim.isHumanTeam(e.team);
-          const canSub = mine && this.sim.subsLeft[e.team] > 0 && this.sim.cfg.fatigue;
+          const canSub = mine && !this.sim.locked && this.sim.subsLeft[e.team] > 0 && this.sim.cfg.fatigue;
           this.msg({
             text: e.kind === 'stiramento' ? 'STIRAMENTO!' : 'INFORTUNIO',
             sub: canSub ? `${e.name}: cambialo dalla PAUSA (II)` : `${e.name} è più lento`,
@@ -1722,7 +1753,7 @@ export class MatchScene extends Phaser.Scene {
           const charging = (p === sim.human && sim.charging) || (!!sim.second && p === sim.human2 && sim.second.charging);
           if (charging && sim.ball.owner === p) pose = 'windup';
           else if (speed > 14) pose = runPose(p.runPhase * 1.5);
-          else if (p.isGK && Math.hypot(sim.ball.x - p.x, sim.ball.y - p.y) < 170) pose = 'ready';
+          else if (p.isGK && Math.hypot(sim.ball.x - p.x, sim.ball.y - p.y) < (sim.daPortiere && p === sim.human ? 300 : 170)) pose = 'ready';
           // respiro: ognuno col suo ritmo, così la squadra ferma non si muove all'unisono
           else pose = Math.floor(t * 1.4 + p.id * 0.37) % 2 ? 'idle1' : 'idle';
         }
@@ -1734,7 +1765,8 @@ export class MatchScene extends Phaser.Scene {
       else spr.setOrigin(0.5, 22 / FRAME);
       spr.setPosition(Math.round(p.x), Math.round(p.y + yOff + (rot !== 0 ? -6 : 0)));
       spr.setDepth(10 + p.y * 0.01);
-      if (sim.ice[p.team === 0 ? 1 : 0] > 0) spr.setTint(0x88eeff);
+      if (p.spKind === 'pietra' && p.spT > 0) spr.setTint(Math.floor(t * 10) % 2 ? 0xc8f090 : 0x9ad04a);
+      else if (sim.ice[p.team === 0 ? 1 : 0] > 0) spr.setTint(0x88eeff);
       else spr.clearTint();
       shadow.setPosition(Math.round(p.x + 1), Math.round(p.y + 1));
       shadow.setScale(pose === 'slide' || pose === 'dive' ? 1.5 : 1, 1);
@@ -1838,7 +1870,7 @@ export class MatchScene extends Phaser.Scene {
         this.chargeG.fillStyle(0x1a1222).fillRect(x - 1, y - 1, w + 2, 5);
         this.chargeG.fillStyle(0x3a3d55).fillRect(x, y, w, 3);
         this.chargeG.fillStyle(col).fillRect(x, y, Math.round(w * c), 3);
-      } else if (sim.specialsOn && !h.isGK) {
+      } else if (sim.specialsOn && (!h.isGK || sim.daPortiere)) {
         // energia della supermossa sotto i piedi del giocatore controllato
         const w = 18;
         const x = Math.round(h.x - w / 2);
@@ -1849,7 +1881,8 @@ export class MatchScene extends Phaser.Scene {
         this.chargeG.fillStyle(full ? (pulse ? 0xffd23f : 0xff3fa4) : 0x3fd0ff).fillRect(x, y, Math.round(w * h.energy), 2);
       }
       // fiato: compare quando si sta scattando o si è un po' stanchi
-      if (!h.isGK && (h.stamina < 0.98 || h.sprinting)) {
+      if (sim.daPortiere && !this.replaying) this.drawPortiere(h, t);
+      if ((!h.isGK || sim.daPortiere) && (h.stamina < 0.98 || h.sprinting)) {
         const w = 18;
         const x = Math.round(h.x - w / 2);
         const y = Math.round(h.y + (sim.specialsOn ? 13 : 9));
@@ -1936,6 +1969,44 @@ export class MatchScene extends Phaser.Scene {
     }
   }
 
+  /** Aiuti in campo per il portiere: dove arriva il tiro e quanto tempo resta con la palla in mano. */
+  private drawPortiere(h: Player, t: number) {
+    const sim = this.sim;
+    const g = this.chargeG;
+    const m = sim.tiroInArrivo;
+    if (m) {
+      // bersaglio sul punto in cui passerà la palla: si stringe fino al momento della parata
+      const x = Math.round(h.x);
+      const y = Math.round(Phaser.Math.Clamp(m.y, sim.goalTop - 6, sim.goalBottom + 6));
+      const r = 5 + Math.min(22, m.t * 34);
+      const pronto = m.t < 0.42;
+      const col = pronto ? 0xff5a3a : 0xffd23f;
+      g.lineStyle(2, col, 0.95).strokeCircle(x, y, r);
+      g.fillStyle(col, pronto ? 0.9 : 0.6).fillCircle(x, y, 3);
+      const dy = y - h.y;
+      if (Math.abs(dy) > 14) {
+        // freccia dal portiere verso il punto
+        const s = Math.sign(dy);
+        const ay = Math.round(h.y + s * 13 + Math.sin(t * 18) * 1.5);
+        g.fillStyle(col, 1).fillTriangle(h.x - 5, ay, h.x + 5, ay, h.x, ay + s * 7);
+      }
+    }
+    if (sim.ball.owner === h && sim.inOwnBox(h.team, h.x, h.y) && h.holdT > 2) {
+      const k = Phaser.Math.Clamp(1 - (h.holdT - 2) / (TENUTA_MAX - 2), 0, 1);
+      const x = Math.round(h.x - 11);
+      const y = Math.round(h.y - 46);
+      g.fillStyle(0x1a1222).fillRect(x - 1, y - 1, 24, 4);
+      g.fillStyle(k > 0.4 ? 0xffffff : 0xff5a3a).fillRect(x, y, Math.round(22 * k), 2);
+    }
+    if (sim.ordineT > 0) {
+      // la difesa stretta si vede: un cerchio sotto i compagni
+      for (const p of sim.teams[h.team]) {
+        if (p === h || p.out > 0) continue;
+        g.lineStyle(1, 0x5be37d, 0.35 + 0.4 * Math.abs(Math.sin(t * 8))).strokeCircle(p.x, p.y, 10);
+      }
+    }
+  }
+
   private updateCamera(dt: number) {
     const sim = this.sim;
     const b = sim.ball;
@@ -1954,6 +2025,16 @@ export class MatchScene extends Phaser.Scene {
       const ahead = rs.kind === 'angolo' ? 110 : 80;
       tx = b.x + Math.cos(rs.aim) * ahead * sim.S;
       ty = b.y + Math.sin(rs.aim) * ahead * sim.S;
+    } else if (h && sim.daPortiere && sim.phase === 'play') {
+      // portiere: finché la palla è vicina si vedono insieme palla e porta; lontana, comanda la palla
+      const mezzo = cam.width / cam.zoom / 2;
+      const d = tx - h.x;
+      if (Math.abs(d) > mezzo * 2 - 90) tx -= Math.sign(d) * (mezzo - 40);
+      else {
+        tx = h.x + Math.sign(d || 1) * Math.min(Math.abs(d), mezzo - 50);
+        // la porta resta a mezza altezza: così la levetta non copre il portiere
+        ty = Phaser.Math.Clamp(ty * 0.7 + h.y * 0.3, h.y - 60, h.y + 60);
+      }
     } else if (h && sim.phase === 'play' && !sim.second) {
       // con un solo giocatore la telecamera segue di più lui
       const w = sim.locked ? 0.4 : 0.2;

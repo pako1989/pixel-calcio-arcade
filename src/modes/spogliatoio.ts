@@ -145,4 +145,7 @@ export const LIVE = {
   trick: ['CHE GIOCATA!'],
   assist: ['ASSIST!'],
   foul: ['FALLO'],
+  save: ['CHE PARATA!', 'MANI SICURE!', 'CI SEI!'],
+  exit: ['USCITA PERFETTA!', 'TEMPISMO!'],
+  launch: ['LANCIO PERFETTO!', 'ASSIST DALLE MANI!'],
 };

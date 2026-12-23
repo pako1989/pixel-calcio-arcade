@@ -20,6 +20,7 @@ import { applyConquistaResult, CITIES, CQ_GOAL_TEXT } from '../modes/conquista';
 import { applySurvivalMatch, SURVIVAL_RULES } from '../modes/survival';
 import { applyWorldTourResult, WORLD_STAGES, WT_GOAL_TEXT } from '../modes/worldTour';
 import { applyStradaResult, respectOf, CAMPETTI, STRADA_GOAL_TEXT, STRADA_RULES, type StradaLine, type StradaMatchData } from '../modes/strada';
+import { applyPortiereResult, CAPITOLI, guantiPresi, PORTIERE_GOAL_TEXT, replayPortiere, type PortiereMatchData } from '../modes/portiere';
 import { today } from '../modes/daily';
 import { sfx } from '../audio/sfx';
 import { applyStrana, STRANE } from '../modes/strana';
@@ -138,6 +139,8 @@ export class ResultScene extends Phaser.Scene {
       missions: Object.values(sv.missions?.done ?? {}).filter(Boolean).length,
       worldTour: sv.worldTour ? (sv.worldTour.finished ? WORLD_STAGES.length : sv.worldTour.step) : 0,
       strada: sv.strada ? respectOf(sv.strada) : 0,
+      guanti: sv.portiere ? guantiPresi(sv.portiere) : 0,
+      imbattutoPortiere: sv.portiere?.record ?? 0,
       campioni: sv.cupWins?.coppa ?? 0,
       mondiale: sv.cupWins?.mondiale ?? 0,
     });
@@ -476,6 +479,34 @@ export class ResultScene extends Phaser.Scene {
         next: {
           label: 'CONTINUA',
           go: (s) => (story ? backToScene(s, 'story', { lines: story, step: rep.idx, then: 'strada', saga: 'strada', celebrate: rep.firstWin ? rep.idx : undefined }) : backToScene(s, 'strada')),
+        },
+      };
+    }
+    if (d.launch.mode === 'portiere') {
+      const ps = load().portiere;
+      const pmd = d.launch.modeData as PortiereMatchData | undefined;
+      if (!ps || !pmd) return undefined;
+      const rep = applyPortiereResult(ps, d);
+      save((s) => {
+        s.portiere = ps;
+        progressOf().coins += rep.coins;
+      });
+      const c = CAPITOLI[rep.idx];
+      const n = d.portiere;
+      const lines: ReportLine[] = [];
+      if (n) lines.push({ text: `Parate ${n.parate} (${n.tuffi} in tuffo)  ·  Uscite ${n.uscite}  ·  Lanci ${n.lanciOk}/${n.lanci}`, color: '#ffffff' });
+      c.goals.forEach((g, i) => lines.push({ text: `${PORTIERE_GOAL_TEXT[g]}${rep.fresh[i] ? '  +1 GUANTO!' : !rep.got[i] && ps.guanti[rep.idx][i] ? '  (già preso)' : ''}`, ok: rep.got[i] }));
+      lines.push({ text: `Voto ${rep.voto}  ·  Imbattuto da ${rep.imbattuto}'${rep.nuovoRecord ? '  ·  NUOVO RECORD!' : ''}`, color: '#3fd0ff' });
+      lines.push({ text: `Premio: +${rep.coins} monete`, color: '#ffd23f' });
+      const story = rep.primaVolta ? c.win : pmd.replay ? replayPortiere(rep.passato) : c.lose;
+      return {
+        title: rep.finished ? 'NUMERO UNO!' : rep.primaVolta ? 'CAPITOLO SUPERATO!' : rep.passato ? 'OBIETTIVO CENTRATO!' : 'NON ANCORA...',
+        titleColor: rep.passato ? '#5be37d' : '#ff5a5a',
+        lines,
+        retry: false,
+        next: {
+          label: 'CONTINUA',
+          go: (s) => backToScene(s, 'story', { lines: story, step: rep.idx, then: 'portiere', saga: 'portiere', celebrate: rep.primaVolta ? rep.idx : undefined }),
         },
       };
     }

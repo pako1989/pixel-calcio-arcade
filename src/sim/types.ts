@@ -4,6 +4,9 @@
  * (test, partite simulate della carriera o del manageriale).
  */
 
+import type { Ricordi } from './memoria';
+import type { DotiPortiere } from './portiere';
+
 export type Role = 'GK' | 'DEF' | 'MID' | 'FWD';
 
 /** Statistiche di un giocatore, da 0.5 (scarso) a 1.2 (campione). */
@@ -23,6 +26,8 @@ export interface PlayerDef {
   stats: PlayerStats;
   /** Abilità sbloccate con la crescita (es. 'giro', 'motore'). */
   skills?: string[];
+  /** Specialità del portiere guidato dal giocatore (0..4 ciascuna). */
+  portiere?: DotiPortiere;
   /** Livello delle supermosse sbloccate (1..3): più alto, più mosse. Altrimenti dipende dalle stelle della squadra. */
   specialTier?: 1 | 2 | 3;
   /** Aspetto: indici nelle palette di pelle e capelli, stile capelli. */
@@ -240,6 +245,10 @@ export interface MatchConfig {
   /** Modulo tattico delle squadre (predefinito: 1-2-1). */
   formation?: FormationId;
   awayFormation?: FormationId;
+  /** Avversari che imparano: la CPU riconosce le giocate ripetute dell'umano e prende contromisure. */
+  impara?: boolean;
+  /** Cosa ricorda la squadra avversaria dalle partite passate. */
+  ricordi?: Ricordi;
   /** Atteggiamento della squadra umana (predefinito: equilibrio). Si cambia anche dal menu di pausa. */
   tactic?: Tactic;
 }

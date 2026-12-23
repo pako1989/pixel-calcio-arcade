@@ -58,11 +58,15 @@ export function specialsOf(sim: MatchSim, p: Player): SpecialId[] {
   return unlockedSpecials(p.role, tierOf(sim, p));
 }
 
+/** Secondi di Mano di Pietra per il portiere guidato dal giocatore. */
+export const PIETRA_T = 5;
+
 const opp = (t: 0 | 1): 0 | 1 => (t === 0 ? 1 : 0);
 
 /** Quale mossa scatterebbe adesso (null = nessuna utile in questo momento). */
 export function pickSpecial(sim: MatchSim, p: Player): SpecialId | null {
-  if (p.isGK) return null;
+  // il portiere guidato dal giocatore la usa quando vuole, senza palla tra le mani
+  if (p.isGK) return sim.isHuman(p) && sim.ball.owner !== p ? 'pietra' : null;
   const list = specialsOf(sim, p);
   const b = sim.ball;
   const owns = b.owner === p;
@@ -131,6 +135,10 @@ export function useSpecial(sim: MatchSim, p: Player): boolean {
       break;
     case 'muro':
       sim.wall[p.team] = Math.max(sim.wall[p.team], 6);
+      break;
+    case 'pietra':
+      p.spT = PIETRA_T;
+      p.spKind = 'pietra';
       break;
     default:
       return false;
