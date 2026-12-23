@@ -8,6 +8,7 @@ import { backToMenu, backToScene } from './demo';
 import { MODES } from '../modes/modes';
 import { SPECIALS, pickSpecial, specialsOf } from '../sim/specials';
 import { PASS_LOB_T, PASS_THROUGH_T } from '../sim/match';
+import { GIOCATE } from '../sim/memoria';
 import { HalftimeUi } from './halftimeUi';
 import { carrierInfo, hudTop, msgSlot } from '../ui/hudLayout';
 
@@ -45,6 +46,7 @@ export class HudScene extends Phaser.Scene {
   private msgQueue: Phaser.GameObjects.Container[] = [];
   private pauseLayer?: Phaser.GameObjects.Container;
   private halftime?: HalftimeUi;
+  private aiutoPortiere = false;
   private pauseBtn!: Button;
   private superBtn?: TouchButton;
   private lastScore = '';
@@ -181,7 +183,8 @@ export class HudScene extends Phaser.Scene {
     document.addEventListener('visibilitychange', onHide);
     this.events.once('shutdown', () => document.removeEventListener('visibilitychange', onHide));
 
-    if (!load().settings.tutorialSeen || this.duo) this.showHelp();
+    this.aiutoPortiere = this.match.launch.mode === 'portiere' && !load().settings.tutorialPortiere;
+    if (!load().settings.tutorialSeen || this.duo || this.aiutoPortiere) this.showHelp();
   }
 
   /** Radar dell'11 contro 11: il campo è più grande dello schermo, quindi un riquadro mostra tutti i giocatori e la palla. */
@@ -481,6 +484,7 @@ export class HudScene extends Phaser.Scene {
         b.label.setVisible(!hide);
         if (hide) continue;
         const pressed = b.pointer !== null;
+        const inArea = !!h && sim.daPortiere && sim.inOwnBox(h.team, h.x, h.y);
         const r = pressed ? b.r - 2 : b.r;
         cg.fillStyle(0x000000, 0.25).fillCircle(b.x + 2, b.y + 3, r);
         // nelle ripartenze più trasparenti: sotto c'è chi batte l'angolo
@@ -493,7 +497,12 @@ export class HudScene extends Phaser.Scene {
           if (b.id === 'pass') b.label.setText('CORTA');
         } else {
           if (b.id === 'shoot') b.label.setText(owns ? 'TIRA' : volley === 'rovesciata' ? 'ROVES.' : volley === 'volo' ? 'AL VOLO' : h && sim.canShoulder(h) ? 'SPALLA' : 'SCIVOLA');
-          if (b.id === 'pass') b.label.setText(owns ? 'PASSA' : sim.locked ? 'CHIEDI' : teamHas ? 'PASSA' : 'CAMBIA');
+          if (sim.daPortiere) {
+            // il numero 1 ha i suoi comandi
+            if (b.id === 'shoot') b.label.setText(owns ? 'LANCIA' : inArea ? 'TUFFO' : 'SCIVOLA');
+            if (b.id === 'pass') b.label.setText(owns ? 'PASSA' : teamHas || !sim.ball.owner ? 'CHIEDI' : sim.ordineCd > 0 ? '...' : 'STRETTI!').setFontSize(!owns && !teamHas ? 5 : 6);
+            if (b.id === 'sprint') b.label.setText(owns ? 'SCATTO' : 'ESCI');
+          } else if (b.id === 'pass') b.label.setText(owns ? 'PASSA' : sim.locked ? 'CHIEDI' : teamHas ? 'PASSA' : 'CAMBIA');
         }
         if (b.id === 'special' && h) {
           // supermossa: anello di energia, lampeggia quando è pronta e utile
@@ -675,7 +684,11 @@ export class HudScene extends Phaser.Scene {
     const g = this.add.graphics();
     panel(g, W / 2 - 170, H / 2 - 62, 340, 126, 0x1b1d2e, 0x2e3250, 0.94);
     c.add(g);
-    const lines = this.duo
+    const lines = this.aiutoPortiere
+      ? this.touch
+        ? ['SEI IL PORTIERE', '', 'Il cerchio mostra dove arriva il tiro', 'TUFFO: con la levetta da quella parte', 'ESCI: corri incontro a chi arriva da solo', 'LANCIA: tieni premuto, più carica = più lontano', 'STRETTI!: la difesa marca da vicino']
+        : ['SEI IL PORTIERE', '', 'Il cerchio mostra dove arriva il tiro', 'J o X: tuffo, con la freccia da quella parte', 'L o Shift: scatto per uscire', 'Con la palla J: lancio lungo  -  K: passaggio', 'K senza palla: STRETTI!, la difesa marca da vicino']
+      : this.duo
       ? ['DUE GIOCATORI', '', 'G1 (freccia gialla): levetta e tasti a SINISTRA', 'G2 (freccia azzurra): levetta e tasti a DESTRA', 'TIRA: tieni premuto per caricare', 'PASSA: passaggio  ·  senza palla: CAMBIA', 'Tastiera: G1 WASD + F G R T  ·  G2 frecce + K L O U']
       : this.touch
       ? ['COME SI GIOCA', '', 'Joystick a sinistra: muoviti', 'TIRA: tieni premuto per caricare', 'PASSA: passaggio (tienilo premuto: filtrante, poi pallonetto)', 'Senza palla: SCIVOLA (o SPALLA da vicino) e CAMBIA', 'SCATTO: corri più veloce', 'SUPER: supermossa a barra piena']
@@ -684,7 +697,8 @@ export class HudScene extends Phaser.Scene {
     this.help = c;
     this.time.delayedCall(5200, () => {
       this.tweens.add({ targets: c, alpha: 0, duration: 400, onComplete: () => c.destroy() });
-      save((d) => (d.settings.tutorialSeen = true));
+      const pt = this.aiutoPortiere;
+      save((d) => (pt ? (d.settings.tutorialPortiere = true) : (d.settings.tutorialSeen = true)));
     });
   }
 
@@ -734,6 +748,13 @@ export class HudScene extends Phaser.Scene {
       }, { color: 0x2a7a5a, size: 6 });
       const b3 = button(this, W / 2, H / 2 + 96, 180, 26, this.match.launch.mode === 'quick' ? 'ESCI AL MENU' : 'ABBANDONA', () => this.quit(), { color: 0x8a3040 });
       c.add([b1.c, bs.c, bt.c, b3.c]);
+      const letta = this.match.sim.memoria?.peggiore();
+      if (letta) {
+        // cosa hanno capito di te gli avversari, e come spiazzarli
+        const g = GIOCATE[letta];
+        c.add(txt(this, W / 2, H / 2 + 124, `HANNO CAPITO ${g.cronaca.toUpperCase()}`, 6, '#ff9a5a', { backgroundColor: '#0d0a1acc', padding: { x: 5, y: 3 } }));
+        c.add(txt(this, W / 2, H / 2 + 140, `${g.contro}: ${g.consiglio}`, 6, '#ffe0c0', { backgroundColor: '#0d0a1acc', padding: { x: 5, y: 3 } }));
+      }
       // stanchezza attiva: cambi anche a partita in corso (stessa schermata dell'intervallo)
       const sim = this.match.sim;
       if (sim.cfg.fatigue && sim.humanTeam !== null && !sim.locked) {
@@ -789,6 +810,7 @@ export class HudScene extends Phaser.Scene {
     this.pauseLayer = undefined;
     const mode = MODES.find((m) => m.id === this.match.launch.mode);
     if (this.match.launch.mode === 'sfida' || this.match.launch.mode === 'duo') backToScene(this, 'extra');
+    else if (this.match.launch.mode === 'portiere' || this.match.launch.mode === 'strada') backToScene(this, this.match.launch.mode);
     else if (mode && mode.id !== 'quick') backToScene(this, mode.scene);
     else backToMenu(this);
   }

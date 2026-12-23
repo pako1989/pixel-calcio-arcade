@@ -9,6 +9,7 @@
  * - TIRA tenuto premuto: lancio lungo / cross, più lo tieni più va lontano.
  * La CPU sceglie da sola: passaggio sicuro, cross in area, rinvio lungo.
  */
+import { LANCIO_T } from './portiere';
 import type { Player, RestartKind } from './entities';
 import type { HumanInput, MatchSim } from './match';
 import { bestPass, chooseHumanPassTarget } from './ai';
@@ -149,7 +150,7 @@ function pickTaker(sim: MatchSim, r: Restart, spot: Vec): Player {
   // con un solo giocatore controllato le rimesse vicine le batte lui
   if (sim.locked && sim.humanTeam === r.team && r.kind === 'rimessa') {
     const hero = sim.human;
-    if (hero && hero.out <= 0 && dist(hero, spot) < 140 * sim.S) return hero;
+    if (hero && !hero.isGK && hero.out <= 0 && dist(hero, spot) < 140 * sim.S) return hero;
   }
   // il bomber resta in area sui calci d'angolo
   const pool = r.kind === 'angolo' && cand.length > 2 ? cand.filter((p) => p.idx !== team.length - 1) : cand;
@@ -369,6 +370,10 @@ export function longKick(sim: MatchSim, r: Restart, power: number, aim = r.aim) 
     }
   }
   sim.stats.passes[t.team]++;
+  if (sim.daPortiere && sim.isHuman(t)) {
+    sim.numeriPortiere.lanci++;
+    sim.lancioInVolo = LANCIO_T;
+  }
   if (r.kind === 'rinvio' || r.kind === 'punizione') sim.events.push({ type: 'kick', x: t.x, y: t.y, team: t.team, power: 0.6 + power * 0.4 });
   else sim.events.push({ type: 'pass', x: t.x, y: t.y, team: t.team, idx: t.idx });
   finish(sim, r);

@@ -16,7 +16,7 @@ export interface Totals {
   sfide: number;
 }
 
-export type TrophyStat = keyof Totals | 'coppe' | 'figurine' | 'livello5' | 'leggenda' | 'sopravvivenza' | 'missioni' | 'worldtour' | 'strada' | 'campioni' | 'mondiale';
+export type TrophyStat = keyof Totals | 'coppe' | 'figurine' | 'livello5' | 'leggenda' | 'sopravvivenza' | 'missioni' | 'worldtour' | 'strada' | 'guanti' | 'imbattutoPortiere' | 'campioni' | 'mondiale';
 
 export interface TrophyDef {
   id: string;
@@ -75,6 +75,9 @@ export const TROPHIES: TrophyDef[] = [
   T('worldtour', 6, 'Re della Strada', 'Completa lo Street World Tour', 350),
   T('strada', 9, 'Rispettato', 'Calcio di strada: 9 stelle di rispetto', 120),
   T('strada', 21, 'Re del Rione', 'Calcio di strada: tutte le 21 stelle', 400),
+  T('guanti', 8, 'Mani sicure', 'Vita da portiere: 8 guanti', 120),
+  T('guanti', 24, 'Manolunga', 'Vita da portiere: tutti i 24 guanti', 400),
+  T('imbattutoPortiere', 180, 'Saracinesca', 'Vita da portiere: 180 minuti di fila senza prendere gol', 250),
 ];
 
 export function newTotals(): Totals {
@@ -110,6 +113,9 @@ export interface TrophyCtx {
   worldTour?: number;
   /** Stelle di rispetto nel Calcio di strada. */
   strada?: number;
+  /** Vita da portiere: guanti presi e record di minuti senza prendere gol. */
+  guanti?: number;
+  imbattutoPortiere?: number;
   /** Coppe dei Campioni e Mondiali vinti. */
   campioni?: number;
   mondiale?: number;
@@ -124,6 +130,8 @@ export function trophyValue(d: TrophyDef, c: TrophyCtx): number {
   if (d.stat === 'missioni') return c.missions ?? 0;
   if (d.stat === 'worldtour') return c.worldTour ?? 0;
   if (d.stat === 'strada') return c.strada ?? 0;
+  if (d.stat === 'guanti') return c.guanti ?? 0;
+  if (d.stat === 'imbattutoPortiere') return c.imbattutoPortiere ?? 0;
   if (d.stat === 'campioni') return c.campioni ?? 0;
   if (d.stat === 'mondiale') return c.mondiale ?? 0;
   return c.totals[d.stat];

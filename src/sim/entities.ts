@@ -1,3 +1,4 @@
+import type { Giocata } from './memoria';
 import type { PlayerDef, Role, Tactic } from './types';
 
 export type PlayerState = 'run' | 'slide' | 'stun' | 'kick' | 'dive' | 'volley' | 'bicycle' | 'celebrate' | 'sad';
@@ -169,6 +170,14 @@ export type SimEvent =
   | { type: 'foul'; x: number; y: number; team: 0 | 1; by: string; byIdx?: number; victim: string; card: 'none' | 'yellow' | 'red'; injury: boolean }
   /** Infortunio senza fallo (stanchezza: stiramento) o dopo un contrasto duro. */
   | { type: 'injury'; team: 0 | 1; idx: number; name: string; kind: 'stiramento' | 'botta'; x: number; y: number }
+  /** Avversari che imparano: la CPU (`team`) ha capito una giocata ripetuta dell'umano. */
+  | { type: 'capito'; team: 0 | 1; giocata: Giocata }
+  /** Portiere umano: uscita riuscita (uno contro uno o palla presa lontano dalla linea). */
+  | { type: 'uscita'; team: 0 | 1; idx: number; x: number; y: number; duello: boolean }
+  /** Portiere umano: "STRETTI!", la difesa marca più da vicino per qualche secondo. */
+  | { type: 'ordine'; id: number; x: number; y: number }
+  /** Portiere umano: il lancio lungo è arrivato a un compagno. */
+  | { type: 'lancio'; team: 0 | 1; idx: number; x: number; y: number }
   /** Calcio di strada: gol annullato (tiro da troppo lontano). `team` = chi aveva segnato. */
   | { type: 'nogoal'; team: 0 | 1; x: number; y: number; reason: string };
 

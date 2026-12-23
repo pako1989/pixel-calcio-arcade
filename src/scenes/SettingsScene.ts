@@ -44,16 +44,16 @@ export class SettingsScene extends Phaser.Scene {
       ['sfx', 'EFFETTI', () => sfx.kick(0.7)],
       ['crowd', 'PUBBLICO', () => sfx.ooh()],
     ];
-    let y = py + 58;
+    let y = py + 50;
     for (const [k, label, test] of rows) {
       this.slider(px + 24, y, label, k, test);
-      y += 24;
+      y += 22;
     }
 
     const s = load().settings;
     txt(this, px + 24, y, 'TELECRONACA', 6, '#d8dcf0').setOrigin(0, 0.5);
     // due interruttori indipendenti: voce del telefono e cronaca scritta in alto a sinistra
-    const vb = button(this, px + 196, y, 56, 20, 'VOCE', () => {
+    const vb = button(this, px + 196, y, 56, 17, 'VOCE', () => {
       const on = !load().settings.voice;
       save((d) => (d.settings.voice = on));
       this.apply();
@@ -65,19 +65,19 @@ export class SettingsScene extends Phaser.Scene {
       note.setVisible(on && !commentary.available);
     }, { size: 6 });
     vb.setSelected(s.voice);
-    const cb = button(this, px + 258, y, 56, 20, 'SCRITTA', () => {
+    const cb = button(this, px + 258, y, 56, 17, 'SCRITTA', () => {
       const on = load().settings.cronaca === false;
       save((d) => (d.settings.cronaca = on));
       cb.setSelected(on);
     }, { size: 5 });
     cb.setSelected(s.cronaca !== false);
-    const note = txt(this, W / 2, y + 15, 'Voce italiana non trovata su questo dispositivo', 6, '#ff9a5a').setVisible(s.voice && !commentary.available);
-    y += 32;
+    const note = txt(this, W / 2, y + 14, 'Voce italiana non trovata su questo dispositivo', 6, '#ff9a5a').setVisible(s.voice && !commentary.available);
+    y += 28;
 
     txt(this, px + 24, y, 'TUTTO L\'AUDIO', 6, '#d8dcf0').setOrigin(0, 0.5);
     const mb: Button[] = [];
     (['SÌ', 'NO'] as const).forEach((l, i) => {
-      const b = button(this, px + 196 + i * 62, y, 56, 20, l, () => {
+      const b = button(this, px + 196 + i * 62, y, 56, 17, l, () => {
         save((d) => (d.settings.muted = i === 1));
         this.apply();
         mb.forEach((x, j) => x.setSelected(j === i));
@@ -86,7 +86,7 @@ export class SettingsScene extends Phaser.Scene {
       b.setSelected(i === 0 ? !s.muted : s.muted);
       mb.push(b);
     });
-    y += 26;
+    y += 24;
 
     // regola di gioco: falli, cartellini e infortuni; oppure solo i rigori per le scivolate da dietro in area
     txt(this, px + 24, y, 'FALLI E RIGORI', 6, '#d8dcf0').setOrigin(0, 0.5);
@@ -97,9 +97,9 @@ export class SettingsScene extends Phaser.Scene {
       'Niente falli e niente rigori in partita',
     ];
     const foulSel = () => (s.fouls ? 0 : s.penaltyKicks !== false ? 1 : 2);
-    const fnote = txt(this, W / 2, y + 15, FOUL_NOTES[foulSel()], 6, '#8a8fb0');
+    const fnote = txt(this, W / 2, y + 14, FOUL_NOTES[foulSel()], 6, '#8a8fb0');
     (['SÌ', 'RIGORI', 'NO'] as const).forEach((l, i) => {
-      const b = button(this, px + 196 + i * 58 - 4, y, 54, 20, l, () => {
+      const b = button(this, px + 196 + i * 58 - 4, y, 54, 17, l, () => {
         save((d) => {
           d.settings.fouls = i === 0;
           d.settings.penaltyKicks = i !== 2;
@@ -110,15 +110,15 @@ export class SettingsScene extends Phaser.Scene {
       b.setSelected(i === foulSel());
       fb.push(b);
     });
-    y += 32;
+    y += 29;
 
     // regole realistiche: la palla esce (rimesse, angoli, rinvii), spallate e punizioni; arcade = sponde
     txt(this, px + 24, y, 'REGOLE', 6, '#d8dcf0').setOrigin(0, 0.5);
     const RULE_NOTES = ['Rimesse, angoli, rinvii, spallate e punizioni', 'Arcade: sponde ovunque, la palla non esce mai'];
-    const rnote = txt(this, W / 2, y + 15, RULE_NOTES[s.realRules !== false ? 0 : 1], 6, '#8a8fb0');
+    const rnote = txt(this, W / 2, y + 14, RULE_NOTES[s.realRules !== false ? 0 : 1], 6, '#8a8fb0');
     const rb: Button[] = [];
     (['REALI', 'ARCADE'] as const).forEach((l, i) => {
-      const b = button(this, px + 196 + i * 62, y, 56, 20, l, () => {
+      const b = button(this, px + 196 + i * 62, y, 56, 17, l, () => {
         save((d) => {
           d.settings.realRules = i === 0;
           // le regole vere vogliono anche falli e cartellini
@@ -137,48 +137,66 @@ export class SettingsScene extends Phaser.Scene {
       b.setSelected(i === 0 ? s.realRules !== false : s.realRules === false);
       rb.push(b);
     });
-    y += 32;
+    y += 29;
 
     // supermosse stile anime
     txt(this, px + 24, y, 'SUPERMOSSE', 6, '#d8dcf0').setOrigin(0, 0.5);
     const sb: Button[] = [];
     (['SÌ', 'NO'] as const).forEach((l, i) => {
-      const b = button(this, px + 196 + i * 62, y, 56, 20, l, () => {
+      const b = button(this, px + 196 + i * 62, y, 56, 17, l, () => {
         save((d) => (d.settings.specials = i === 0));
         sb.forEach((x, j) => x.setSelected(j === i));
       }, { size: 6 });
       b.setSelected(i === 0 ? s.specials !== false : s.specials === false);
       sb.push(b);
     });
-    txt(this, W / 2, y + 15, 'Tasto SUPER: tiri speciali, combo e parate a barra piena', 6, '#8a8fb0');
-    y += 30;
+    txt(this, W / 2, y + 14, 'Tasto SUPER: tiri speciali, combo e parate a barra piena', 6, '#8a8fb0');
+    y += 28;
 
     // intervallo con cambi
     txt(this, px + 24, y, 'INTERVALLO', 6, '#d8dcf0').setOrigin(0, 0.5);
     const hb: Button[] = [];
     (['SÌ', 'NO'] as const).forEach((l, i) => {
-      const b = button(this, px + 196 + i * 62, y, 56, 20, l, () => {
+      const b = button(this, px + 196 + i * 62, y, 56, 17, l, () => {
         save((d) => (d.settings.halftime = i === 0));
         hb.forEach((x, j) => x.setSelected(j === i));
       }, { size: 6 });
       b.setSelected(i === 0 ? s.halftime !== false : s.halftime === false);
       hb.push(b);
     });
-    txt(this, W / 2, y + 15, 'A metà partita: cambi, modulo e tattica', 6, '#8a8fb0');
-    y += 30;
+    txt(this, W / 2, y + 14, 'A metà partita: cambi, modulo e tattica', 6, '#8a8fb0');
+    y += 28;
 
     // stanchezza: chi corre tanto rallenta e rischia lo stiramento
     txt(this, px + 24, y, 'STANCHEZZA', 6, '#d8dcf0').setOrigin(0, 0.5);
     const tb: Button[] = [];
     (['SÌ', 'NO'] as const).forEach((l, i) => {
-      const b = button(this, px + 196 + i * 62, y, 56, 20, l, () => {
+      const b = button(this, px + 196 + i * 62, y, 56, 17, l, () => {
         save((d) => (d.settings.fatigue = i === 0));
         tb.forEach((x, j) => x.setSelected(j === i));
       }, { size: 6 });
       b.setSelected(i === 0 ? s.fatigue !== false : s.fatigue === false);
       tb.push(b);
     });
-    txt(this, W / 2, y + 15, 'Fiato che cala, stiramenti e cambi dalla pausa', 6, '#8a8fb0');
+    txt(this, W / 2, y + 14, 'Fiato che cala, stiramenti e cambi dalla pausa', 6, '#8a8fb0');
+    y += 28;
+
+    // avversari che imparano: riconoscono le giocate ripetute
+    txt(this, px + 24, y, 'CPU CHE IMPARA', 6, '#d8dcf0').setOrigin(0, 0.5);
+    const ib: Button[] = [];
+    (['SÌ', 'NO'] as const).forEach((l, i) => {
+      const b = button(this, px + 196 + i * 62, y, 56, 17, l, () => {
+        save((d) => {
+          d.settings.impara = i === 0;
+          // spenta: gli avversari dimenticano anche le partite passate
+          if (i === 1) delete d.ricordi;
+        });
+        ib.forEach((x, j) => x.setSelected(j === i));
+      }, { size: 6 });
+      b.setSelected(i === 0 ? s.impara !== false : s.impara === false);
+      ib.push(b);
+    });
+    txt(this, W / 2, y + 14, 'Se ripeti sempre la stessa giocata, te la chiudono', 6, '#8a8fb0');
 
     button(this, px + pw - 46, py + 20, 72, 22, 'FATTO', () => this.scene.stop(), { color: 0x2f8be0, size: 6 });
   }

@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import { MODES } from '../modes/modes';
+import { guantiPresi } from '../modes/portiere';
 import { button, fadeIn, panel, shadowTxt, txt } from '../ui/ui';
 import { goFullscreen, isTouch } from '../ui/fullscreen';
 import { sfx } from '../audio/sfx';
@@ -157,6 +158,13 @@ export class TitleScene extends Phaser.Scene {
       this.scene.stop();
     }, { color: 0xe86a1a, badge: sd?.finished ? 'RE DEL RIONE' : sd ? `RISPETTO ${sdStars}` : 'NUOVO', size: 6 });
     this.tweens.add({ targets: strada.c, scale: 1.04, duration: 700, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+    const pt = sv.portiere;
+    button(this, W - 82, H - 302, 140, 26, 'VITA DA PORTIERE', () => {
+      if (isTouch()) goFullscreen();
+      sfx.unlock();
+      this.scene.launch('portiere');
+      this.scene.stop();
+    }, { color: 0x1f8f6a, badge: pt?.finished ? 'NUMERO UNO' : pt ? `GUANTI ${guantiPresi(pt)}/24` : 'NUOVO', size: 6 });
     button(this, W - 82, H - 200, 140, 26, 'PERSONALIZZA', () => {
       sfx.unlock();
       openPersonalizza(() => this.rebuild());

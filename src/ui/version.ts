@@ -11,6 +11,15 @@ export interface VersionEntry {
 
 export const CHANGELOG: VersionEntry[] = [
   {
+    version: 'v0.9.10',
+    items: [
+      'VITA DA PORTIERE: tutta la partita in porta con tuffi, uscite, lanci e ordini alla difesa',
+      'Storia in 8 capitoli con Zeno Manolunga e il bomber Rocco Saetta, 24 guanti da vincere e 4 specialità da far crescere',
+      'AVVERSARI CHE IMPARANO: se segni sempre allo stesso modo la CPU se ne accorge e ti chiude quella giocata. Cambia e la spiazzi',
+      'Le squadre si ricordano di te anche nella partita dopo (si spegne in Opzioni)',
+    ],
+  },
+  {
     version: 'v0.9.9',
     items: [
       'CALCIO DI STRADA: 7 campetti del rione (cortile, parcheggio, mercato, sottopasso, oratorio, lungomare, Gabbia di Mezzanotte)',

@@ -80,7 +80,15 @@ export function homePos(sim: MatchSim, p: Player, attacking: boolean): Vec {
   if (fId === '1-1-2' && p.idx === 3) hi = Math.max(hi, 0.9);
   if (fId === '2-1-1' && p.idx === 2) lo = Math.min(lo, 0.1);
   nx = clamp(nx, lo, hi);
-  const ny = clamp(by + (bny - 0.5) * 0.42, 0.08, 0.92);
+  let ny = clamp(by + (bny - 0.5) * 0.42, 0.08, 0.92);
+  if (!attacking && p.role !== 'GK') {
+    // giocate dell'umano già capite: la difesa scivola sulla corsia preferita e, contro i filtranti, resta bassa
+    const alta = sim.contro(p.team, 'fasciaAlta');
+    const bassa = sim.contro(p.team, 'fasciaBassa');
+    const centro = sim.contro(p.team, 'centro');
+    ny += (0.2 - ny) * alta * 0.4 + (0.8 - ny) * bassa * 0.4 + (0.5 - ny) * centro * 0.35;
+    nx = clamp(nx - sim.contro(p.team, 'filtrante') * (p.role === 'FWD' ? 0.03 : 0.09), lo, hi);
+  }
   return { x: sim.fromTeamX(p.team, nx), y: ny * sim.H };
 }
 
@@ -371,6 +379,27 @@ export function aiThink(sim: MatchSim, p: Player) {
     return;
   }
   const home = homePos(sim, p, false);
+  const carrier = b.owner;
+  const ordine = sim.ordineT > 0 && sim.humanTeam === team;
+  if (oppBall && carrier && chaser && (sim.isHumanTeam(opp) || ordine)) {
+    // contro chi fa tutto da solo si raddoppia, contro chi tira da lontano si esce a coprire la porta
+    const solo = ordine ? 0.8 : sim.contro(team, 'solo');
+    const lontano = sim.contro(team, 'lontano');
+    const gx = sim.ownGoalX(team);
+    const dGoal = len(gx - carrier.x, sim.H / 2 - carrier.y);
+    const inRange = dGoal > 220 && dGoal < 470 * sim.S;
+    const k = Math.max(solo, inRange ? lontano : 0);
+    if (k > 0 && secondOf(sim, team, chaser) === p) {
+      const n = norm(gx - carrier.x, sim.H / 2 - carrier.y);
+      // il raddoppio arriva sul lato della porta, a portata di contrasto; sul tiro da fuori si mette in mezzo
+      const gap = solo >= lontano ? 16 : 46;
+      const w = 0.35 + 0.65 * k;
+      p.tx = home.x + (carrier.x + carrier.vx * 0.3 + n.x * gap - home.x) * w;
+      p.ty = home.y + (carrier.y + carrier.vy * 0.3 + n.y * gap - home.y) * w;
+      p.wantSprint = dist(p, carrier) > 60 && p.stamina > 0.3;
+      return;
+    }
+  }
   if (oppBall) {
     // marcatura: assegna i difensori agli attaccanti più pericolosi
     const gx = sim.ownGoalX(team);
@@ -387,14 +416,47 @@ export function aiThink(sim: MatchSim, p: Player) {
       // marcatura stretta solo vicino alla propria porta, altrimenti a zona
       const danger = 1 - sim.toTeamX(team, t.x);
       const tac = sim.tactic[team];
-      const w = clamp(danger * 1.4, tac === 'attacco' ? 0.6 : tac === 'difesa' ? 0.25 : 0.35, 1);
-      p.tx = (t.x + n.x * 16) * w + home.x * (1 - w);
-      p.ty = (t.y + n.y * 16) * w + home.y * (1 - w);
+      // capiti i tiri al volo: chi aspetta il cross viene marcato stretto
+      const stretto = Math.max(ordine ? 1 : 0, sim.contro(team, 'volo')) * 0.35;
+      const w = clamp(danger * 1.4 + stretto, tac === 'attacco' ? 0.6 : tac === 'difesa' ? 0.25 : 0.35, 1);
+      const gap = 16 + sim.contro(team, 'filtrante') * 14 - stretto * 18;
+      p.tx = (t.x + n.x * gap) * w + home.x * (1 - w);
+      p.ty = (t.y + n.y * gap) * w + home.y * (1 - w);
       return;
     }
   }
   p.tx = home.x;
   p.ty = home.y;
+}
+
+/** Pallonetto sopra il portiere uscito: la palla scende proprio sulla linea di porta. */
+function chip(sim: MatchSim, p: Player, gx: number, gy: number, dGoal: number) {
+  const err = 0.03 + sim.diff[p.team].shotErr * 0.5;
+  const dir = Math.atan2(gy - p.y, gx - p.x) + sim.rng.range(-err, err);
+  const speed = 240;
+  const T = dGoal / speed;
+  sim.shoot(p, dir, 0.4, false);
+  const b = sim.ball;
+  b.vx = Math.cos(dir) * speed * 1.08;
+  b.vy = Math.sin(dir) * speed * 1.08;
+  b.vz = 520 * T * 0.5 + 6;
+  b.spin = 0;
+  b.superShot = b.fire = false;
+}
+
+/** Il secondo più vicino alla palla (per il raddoppio), portiere e pressatore esclusi. */
+function secondOf(sim: MatchSim, team: 0 | 1, chaser: Player): Player | null {
+  let best: Player | null = null;
+  let bd = Infinity;
+  for (const m of sim.teams[team]) {
+    if (m === chaser || m.isGK || m.out > 0 || sim.isHuman(m)) continue;
+    const d = dist(m, sim.ball);
+    if (d < bd) {
+      bd = d;
+      best = m;
+    }
+  }
+  return best;
 }
 
 function carrierThink(sim: MatchSim, p: Player) {
@@ -416,6 +478,15 @@ function carrierThink(sim: MatchSim, p: Player) {
     }
   }
   if (p.holdT > 0.15) {
+    // portiere umano fuori dai pali: pallonetto, più spesso se la CPU ha capito che esce sempre
+    if (sim.daPortiere && sim.isHuman(gk) && p.team !== gk.team && Math.abs(gk.x - gx) > 46 * sim.S && dGoal > 90 && dGoal < 300 * sim.S) {
+      const dk = dist(p, gk);
+      const libero = Math.abs(gx - gk.x) > 46 * sim.S && dk > 34 && dk < 170;
+      if (libero && gk.state !== 'dive' && rng.chance(0.05 + d.decision * 0.08 + sim.contro(p.team, 'uscite') * 0.4)) {
+        chip(sim, p, gx, gy, dGoal);
+        return;
+      }
+    }
     // tiro?
     const range = 250 * p.def.stats.shot * (1 + (sim.S - 1) * 0.7);
     let blocked = false;
@@ -424,7 +495,9 @@ function carrierThink(sim: MatchSim, p: Player) {
       if (distToSegment(o, p, { x: gx, y: gy }) < 14) blocked = true;
     }
     const angleOk = Math.abs(gx - p.x) > Math.abs(gy - p.y) * 0.6;
-    if (angleOk && (dGoal < 125 || (dGoal < range && !blocked && rng.chance(0.55 + d.decision * 0.4)))) {
+    // contro il portiere umano una parte delle azioni va fino in fondo: servono anche uscite e uno contro uno
+    const punta = sim.daPortiere && p.team !== sim.humanTeam && (Math.floor(sim.elapsed / 5) * 7 + p.idx * 3) % 5 < 2;
+    if (angleOk && (dGoal < (punta ? 72 : 125) || (!punta && dGoal < range && !blocked && rng.chance(0.55 + d.decision * 0.4)))) {
       // mira all'angolo lontano dal portiere, ma sceglie la linea più libera
       const far = gk.y < gy ? sim.goalBottom - 11 : sim.goalTop + 11;
       const ty = sim.openGoalY(p, far);
@@ -566,7 +639,10 @@ export function aiGoalkeeper(sim: MatchSim, gk: Player, dt: number) {
   let target: Vec;
   if (!b.owner && towardGoal && b.speed > 170) {
     const tLine = (gx - b.x) / (b.vx || 1e-6);
-    const yAt = b.y + b.vy * tLine;
+    let yAt = b.y + b.vy * tLine;
+    // tiri di sponda già visti: calcola il rimbalzo invece di aspettarlo
+    const rimbalzo = !sim.outOfPlay && sim.contro(team, 'sponda') > 0.15;
+    if (rimbalzo && (yAt < 0 || yAt > sim.H)) yAt = yAt < 0 ? -yAt : 2 * sim.H - yAt;
     const onTarget = tLine > 0 && tLine < 1.3 && yAt > sim.goalTop - 14 && yAt < sim.goalBottom + 14;
     if (onTarget) {
       if (!gk.seenShot) {
@@ -578,10 +654,18 @@ export function aiGoalkeeper(sim: MatchSim, gk: Player, dt: number) {
         const shotD = len(from.x - gx, from.y - sim.H / 2);
         const near = shotD < 130 ? 0.03 : shotD > 300 ? -0.025 : 0;
         gk.reactT = clamp(0.2 - kp * 0.1 + near, 0.03, 0.18) + sim.rng.range(0, 0.06);
+        // se se l'aspettava parte prima; se lo spiazzano sull'altro angolo parte dopo
+        const su = yAt < sim.H / 2;
+        const atteso = sim.contro(team, su ? 'alto' : 'basso');
+        const opposto = sim.contro(team, su ? 'basso' : 'alto');
+        const lungo = shotD > 300 ? sim.contro(team, 'lontano') : 0;
+        gk.reactT = Math.max(0.02, gk.reactT - atteso * 0.05 - lungo * 0.04 - (b.volley ? sim.contro(team, 'volo') * 0.04 : 0) + opposto * 0.06);
       }
       gk.reactT -= dt;
       const tk = Math.max(0.05, (gk.x - b.x) / (b.vx || 1e-6));
-      const py = clamp(b.y + b.vy * tk, sim.goalTop - 10, sim.goalBottom + 10);
+      let py = b.y + b.vy * tk;
+      if (rimbalzo && (py < 0 || py > sim.H)) py = py < 0 ? -py : 2 * sim.H - py;
+      py = clamp(py, sim.goalTop - 10, sim.goalBottom + 10);
       if (gk.reactT <= 0 && Math.abs(py - gk.y) > 10 && tk < 0.5) {
         const kp = gk.def.stats.keeping * sim.diff[team].keeper;
         const maxV = 240 * kp;
@@ -642,15 +726,19 @@ export function aiGoalkeeper(sim: MatchSim, gk: Player, dt: number) {
   sim.keeperContact(gk);
 }
 
-function guardPoint(sim: MatchSim, gk: Player): Vec {
+/** Dove si piazza il portiere: sulla linea tra palla e porta. */
+export function guardPoint(sim: MatchSim, gk: Player): Vec {
   const b = sim.ball;
   const gx = sim.ownGoalX(gk.team);
   const gy = sim.H / 2;
   const d = len(b.x - gx, b.y - gy);
   const n = norm(b.x - gx, b.y - gy);
   const out = clamp(d * 0.12, 10, 34);
+  // angolo preferito dell'umano: il portiere ci si sposta un po' (e lascia più spazio sull'altro)
+  const team = gk.team;
+  const lean = sim.teamHasBall(team) ? 0 : (sim.contro(team, 'basso') - sim.contro(team, 'alto')) * sim.pitch.goalWidth * 0.14;
   return {
     x: gx + n.x * out,
-    y: clamp(gy + n.y * out * 1.6, sim.goalTop + 6, sim.goalBottom - 6),
+    y: clamp(gy + n.y * out * 1.6 + lean, sim.goalTop + 6, sim.goalBottom - 6),
   };
 }

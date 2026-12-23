@@ -11,6 +11,8 @@ import type { SurvivalRecord, SurvivalState } from '../modes/survival';
 import type { DuelloRecord } from '../modes/duello';
 import type { WorldTourState } from '../modes/worldTour';
 import type { StradaState } from '../modes/strada';
+import type { PortiereState } from '../modes/portiere';
+import type { Ricordi } from '../sim/memoria';
 import type { FormationId } from '../sim/types';
 import type { StranaSave } from '../modes/strana';
 import type { CupComp, CupHonour, CupState } from '../modes/cups';
@@ -55,6 +57,10 @@ export interface SaveData {
     cronaca?: boolean;
     /** Stanchezza e infortuni muscolari (attivi di serie). */
     fatigue?: boolean;
+    /** Avversari che imparano le tue giocate (attivo di serie). */
+    impara?: boolean;
+    /** Istruzioni del portiere già viste. */
+    tutorialPortiere?: boolean;
   };
   record: { played: number; won: number; drawn: number; lost: number; goalsFor: number; goalsAgainst: number };
   /** Diventa un mito (storia). */
@@ -83,6 +89,10 @@ export interface SaveData {
   worldTour?: WorldTourState;
   /** Calcio di strada: campetti del rione. */
   strada?: StradaState;
+  /** Vita da portiere: storia, guanti e numeri del tuo numero 1. */
+  portiere?: PortiereState;
+  /** Avversari che imparano: cosa ricorda di te ogni squadra affrontata (la più recente per ultima). */
+  ricordi?: Record<string, Ricordi>;
   /** Partita del giorno con la regola strana (Sala giochi). */
   strana?: StranaSave;
   /** Coppa dei Campioni e Mondiale in corso. */
@@ -155,6 +165,19 @@ export function save(mut?: (d: SaveData) => void) {
   } catch {
     /* ignora */
   }
+}
+
+/** Quante squadre ricordano come giochi (le più recenti). */
+const MAX_RICORDI = 24;
+
+/** Salva cosa ha imparato di te la squadra appena affrontata. */
+export function salvaRicordi(teamId: string, r: Ricordi) {
+  save((d) => {
+    const all = { ...(d.ricordi ?? {}) };
+    delete all[teamId];
+    if (Object.keys(r).length) all[teamId] = r;
+    d.ricordi = Object.fromEntries(Object.entries(all).slice(-MAX_RICORDI));
+  });
 }
 
 /** Applica all'audio le preferenze salvate. */

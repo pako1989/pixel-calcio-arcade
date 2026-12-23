@@ -1,4 +1,5 @@
 import type { SimEvent } from '../sim/entities';
+import { GIOCATE } from '../sim/memoria';
 
 /**
  * Telecronaca scritta: trasforma gli eventi della partita in righe di cronaca in italiano,
@@ -67,6 +68,9 @@ const CORNER = ['Calcio d\'angolo per {t}.', 'Corner per {t}: saltano tutti in a
 const FREEKICK = ['Punizione per {t} in posizione interessante.', 'Calcio piazzato per {t}: si prepara la barriera.'];
 const SUB = ['Cambio {t}: entra {i}, esce {o}.'];
 const PU = ['{t} prende il power-up {k}!'];
+const CAPITO = ['{t} ha studiato la partita: aspettano {k}.', 'Occhio: {t} ha capito {k}!'];
+const USCITA = ['{p} esce dai pali con coraggio e si prende il pallone!', 'Uscita perfetta di {p}!'];
+const LANCIO = ['Che lancio di {p}! Dalle mani direttamente al compagno.'];
 const SPECIAL = ['{p} scatena {k}!'];
 
 function fill(tpl: string, v: Record<string, string | number | undefined>): string {
@@ -134,6 +138,21 @@ export class Cronaca {
       case 'special':
         team = e.team;
         text = fill(this.pick(SPECIAL), { p: e.who, k: e.name.toUpperCase() });
+        break;
+      case 'capito':
+        team = e.team;
+        key = true;
+        text = fill(this.pick(CAPITO), { t: c.teams[e.team], k: GIOCATE[e.giocata].cronaca });
+        break;
+      case 'uscita':
+        team = e.team;
+        key = true;
+        text = fill(this.pick(USCITA), { p: c.name(e.team, e.idx) ?? 'il portiere' });
+        break;
+      case 'lancio':
+        team = e.team;
+        minor = true;
+        text = fill(this.pick(LANCIO), { p: c.name(e.team, e.idx) ?? 'il portiere' });
         break;
       case 'tackle':
         if (!e.won) break;
