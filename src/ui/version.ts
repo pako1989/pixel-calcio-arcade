@@ -11,6 +11,15 @@ export interface VersionEntry {
 
 export const CHANGELOG: VersionEntry[] = [
   {
+    version: 'v0.10.0',
+    items: [
+      'CALCIO 3D: dal menu la partita diventa in 3D, con stadio, pubblico, calciatori e porte veri da ogni lato',
+      'Tre visuali: TV, DIETRO (alle spalle della tua squadra) e DALL\'ALTO. Si cambiano anche in partita col tasto VISTA',
+      'Tutti i 22 campi in 3D, con pioggia, neve, nebbia, notte e replay da tre angoli',
+      'In Opzioni, GRAFICA: 3D porta il 3D in tornei, missioni, carriera e nelle altre partite',
+    ],
+  },
+  {
     version: 'v0.9.10',
     items: [
       'VITA DA PORTIERE: tutta la partita in porta con tuffi, uscite, lanci e ordini alla difesa',

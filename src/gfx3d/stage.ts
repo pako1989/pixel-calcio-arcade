@@ -632,10 +632,10 @@ export class Stage3D {
       } else {
         if (sim.phase === 'restart' && rs?.placed) {
           const far = rs.kind === 'angolo' ? 110 : 80;
-          x = b.x + Math.cos(rs.aim) * far * sim.S * (this.mode === 'dietro' ? 0.4 : 1);
-          y = b.y + Math.sin(rs.aim) * far * sim.S;
+          x = b.x + Math.cos(rs.aim) * far * sim.S * (this.mode === 'dietro' ? 0.4 : 0.55);
+          y = b.y + Math.sin(rs.aim) * far * sim.S * (this.mode === 'dietro' ? 1 : 0.55);
         } else if (h && sim.phase === 'play' && !sim.second) {
-          const w = this.mode === 'dietro' ? 0.6 : sim.locked ? 0.45 : 0.22;
+          const w = this.mode === 'dietro' ? (sim.locked ? 0.85 : 0.6) : sim.locked ? 0.45 : 0.22;
           x = x * (1 - w) + h.x * w;
           y = y * (1 - w) + h.y * w;
         }
@@ -644,7 +644,18 @@ export class Stage3D {
         this.focus.y += (y - this.focus.y) * k;
         // palla lontana dal proprio giocatore: si allarga l'inquadratura
         const gapK = h && !sim.second ? Math.min(0.28, Math.max(0, Math.hypot(b.x - h.x, b.y - h.y) - 150) / 700) : 0;
-        want = camView(this.mode, this.focus.x, this.focus.y, sim.W, sim.H, dir, this.mode === 'dietro' ? spread : spread + gapK, h ? (this.focus.x - h.x) * dir : 0);
+        // chi non deve uscire dall'inquadratura: chi batte, altrimenti chi controlli
+        const keep = sim.phase === 'restart' && rs?.placed ? rs.taker : h;
+        want = camView(this.mode, this.focus.x, this.focus.y, sim.W, sim.H, dir, this.mode === 'dietro' ? spread : spread + gapK, keep ? (this.focus.x - keep.x) * dir : 0);
+        if (this.mode === 'tv' && sim.phase === 'restart' && rs?.placed && rs.kind === 'angolo') {
+          // la bandierina non deve finire sotto ai tasti
+          const sx = Math.sign(b.x - sim.W / 2) * 95;
+          const sy = b.y > sim.H / 2 ? 40 : 0;
+          want.px += sx;
+          want.tx += sx;
+          want.pz += sy;
+          want.tz += sy;
+        }
       }
       if (this.introT < 1.3) {
         this.introT += dt;

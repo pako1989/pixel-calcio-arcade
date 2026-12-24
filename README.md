@@ -25,6 +25,7 @@ Partite veloci 5 contro 5 contro la CPU, effetti, power-up e campi diversi, ognu
 ## Modalità
 
 - **Partita veloce**: scegli squadre, campo, difficoltà e durata.
+- **Calcio 3D**: la stessa partita vista in 3D, con tre visuali (TV, DIETRO, DALL'ALTO) da scegliere prima o durante la partita col tasto VISTA (tasto N). In Opzioni, GRAFICA: 3D la accende anche nelle altre modalità che si giocano sul campo.
 - **Partita grande (11 contro 11)**: nella Partita veloce, nella riga 5V5 | 11V11 scegli uno dei moduli a 11 (4-4-2, 4-3-3, 3-5-2). Campo ingrandito (si gioca sui campi senza ostacoli, gli altri ripiegano sullo Stadio), squadre da 11 con i tuoi titolari più sei giocatori in base alla forza della squadra, un radar in alto con tutti i giocatori, intervallo con cambi e pagella compatta. Esperienza e crescita restano quelle dei titolari.
 - **Torneo**: la Coppa Pixel a 8 squadre, quarti, semifinale e finale. Un campo diverso a ogni turno, la finale allo Stadio. Le coppe vinte restano in bacheca.
 - **Missioni**: 12 sfide con obiettivi speciali (rimonta da 0-2, gol col super tiro, porta inviolata, gol lampo...). Si sbloccano un po' alla volta.
@@ -54,13 +55,14 @@ npm test         # test della simulazione
 npm run build    # build di produzione in dist/
 ```
 
-Tecnologie: [Phaser 3](https://phaser.io), TypeScript, Vite. Tutta la grafica e i suoni sono generati dal codice (nessun file esterno), il font è Press Start 2P (licenza OFL).
+Tecnologie: [Phaser 3](https://phaser.io), [three.js](https://threejs.org) per la vista 3D, TypeScript, Vite. Tutta la grafica e i suoni sono generati dal codice (nessun file esterno), il font è Press Start 2P (licenza OFL).
 
 ### Struttura
 
 - `src/sim/` – simulazione della partita **senza grafica**: fisica, regole, IA della CPU. Si può usare anche per simulare partite (carriera, manageriale).
 - `src/data/` – squadre e campi.
 - `src/gfx/` – sprite pixel art e campi disegnati in codice.
+- `src/gfx3d/` – vista 3D della partita con three.js: stadi, calciatori animati, telecamere, meteo.
 - `src/scenes/` – menu, scelta squadre, partita, HUD con comandi touch, risultato.
 - `src/modes/` – logica delle modalità senza grafica: torneo, missioni, storia "Diventa un mito" (testi dei dialoghi in `career.ts`). Più avanti: il manageriale collegato.
 - Leggenda del Pallone: regole dei duelli a turni in `src/modes/leggenda.ts`, personaggi/squadre/episodi in `src/modes/leggendaStory.ts`, ritratti anime in `src/gfx/animeArt.ts`, scene in `LeggendaScene.ts` (episodi, tecniche, allenamento), `EpicMatchScene.ts` (campo lunghissimo) ed `epicFx.ts` (scene a tutto schermo).

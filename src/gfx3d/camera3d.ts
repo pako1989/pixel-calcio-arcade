@@ -33,7 +33,7 @@ export function camView(mode: CamMode, x: number, y: number, W: number, H: numbe
   if (mode === 'dietro') {
     // chi controlli è più indietro della palla: si arretra (e si sale) per non perderlo di vista
     const lag = clamp(behind, 0, 260);
-    const back = 118 * spread + lag;
+    const back = 118 * spread + lag * 1.12;
     const goalX = dir > 0 ? W : 0;
     // più si è vicini alla porta, più la telecamera guarda verso il centro
     const near = clamp(1 - Math.abs(goalX - x) / (W * 0.6), 0, 1);
@@ -50,11 +50,12 @@ export function camView(mode: CamMode, x: number, y: number, W: number, H: numbe
   }
   if (mode === 'alta') {
     const cx = clamp(x, W * 0.2, W * 0.8);
-    const cy = clamp(y, H * 0.3, H * 0.7);
+    // margini fissi, non in proporzione: anche sul campo grande la palla sulla linea resta in vista
+    const cy = clamp(y, 115, H - 78);
     return { px: cx, py: 330 * spread, pz: cy + 170 * spread, tx: cx, ty: 0, tz: cy + 8, fov: 42 };
   }
   const cx = clamp(x, W * 0.13, W * 0.87);
-  const cy = clamp(y, H * 0.22, H * 0.86);
+  const cy = clamp(y, 106, H - 67);
   return { px: cx, py: 122 * spread, pz: cy + 222 * spread, tx: cx, ty: 6, tz: cy - 22, fov: 42 };
 }
 
