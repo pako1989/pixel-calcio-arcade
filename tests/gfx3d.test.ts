@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { CAM_MODES, camView, damp, stickToField } from '../src/gfx3d/camera3d';
+import { ballAt, FLIGHT, keeperAt } from '../src/gfx3d/penalty3d';
+import type { PenOutcome } from '../src/modes/penalties';
+import { GOAL_DEPTH, PENALTY_SPOT } from '../src/sim/match';
 import { CH, CHANNELS, poseOf, type PoseIn } from '../src/gfx3d/poses';
 
 const base: PoseIn = { state: 'run', stateT: 0, speed: 0, runPhase: 0, t: 1, id: 3 };
@@ -74,5 +77,41 @@ describe('calcio 3D: pose', () => {
     expect(right[CH.rx]).toBeGreaterThan(1);
     expect(left[CH.rx]).toBeCloseTo(-right[CH.rx], 5);
     expect(right[CH.reach]).toBeGreaterThan(0.3);
+  });
+});
+
+describe('calcio 3D: rigori', () => {
+  const GX = 800, CY = 240, HW = 52;
+  it('la palla parte dal dischetto e attraversa la linea nel punto mirato', () => {
+    const shot = { u: 0.7, v: 0.5 };
+    expect(ballAt(shot, 'gol', 0, GX, CY, HW)).toMatchObject({ x: GX - PENALTY_SPOT, y: CY, z: 0 });
+    const line = ballAt(shot, 'gol', FLIGHT, GX, CY, HW);
+    expect(line.x).toBeCloseTo(GX, 3);
+    expect(line.y).toBeCloseTo(CY + 0.7 * HW, 3);
+  });
+  it('gol resta in rete, parata e palo tornano in campo, fuori va oltre', () => {
+    const at = (o: PenOutcome) => ballAt({ u: -0.9, v: 0.4 }, o, FLIGHT + 1, GX, CY, HW);
+    expect(at('gol').x).toBeGreaterThan(GX);
+    expect(at('gol').x).toBeLessThan(GX + GOAL_DEPTH);
+    expect(at('parato').x).toBeLessThan(GX - 5);
+    expect(at('palo').x).toBeLessThan(GX - 5);
+    expect(at('fuori').x).toBeGreaterThan(GX + GOAL_DEPTH);
+  });
+  it('la palla non salta di posto tra un momento e l\'altro', () => {
+    for (const o of ['gol', 'parato', 'palo', 'fuori'] as const) {
+      let q = ballAt({ u: 0.8, v: 0.6 }, o, 0, GX, CY, HW);
+      for (let t = 1 / 120; t < 1.5; t += 1 / 120) {
+        const n = ballAt({ u: 0.8, v: 0.6 }, o, t, GX, CY, HW);
+        expect(Math.hypot(n.x - q.x, n.y - q.y, n.z - q.z)).toBeLessThan(5);
+        q = n;
+      }
+    }
+  });
+  it('il portiere si tuffa dal lato scelto e torna a terra', () => {
+    for (const u of [-0.8, 0.8]) {
+      expect(Math.sign(keeperAt({ u, v: 0.8 }, 0.36, CY, HW).y - CY)).toBe(Math.sign(u));
+      expect(keeperAt({ u, v: 0.8 }, 0.3, CY, HW).lift).toBeGreaterThan(5);
+      expect(keeperAt({ u, v: 0.8 }, 1, CY, HW).lift).toBe(0);
+    }
   });
 });

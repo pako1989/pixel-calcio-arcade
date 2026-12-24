@@ -16,6 +16,7 @@ export const CHANGELOG: VersionEntry[] = [
       'CALCIO 3D: dal menu la partita diventa in 3D, con stadio, pubblico, calciatori e porte veri da ogni lato',
       'Tre visuali: TV, DIETRO (alle spalle della tua squadra) e DALL\'ALTO. Si cambiano anche in partita col tasto VISTA',
       'Tutti i 22 campi in 3D, con pioggia, neve, nebbia, notte e replay da tre angoli',
+      'Anche i rigori sono in 3D: mira dalle spalle di chi tira, tuffi, palo e palla in rete',
       'In Opzioni, GRAFICA: 3D porta il 3D in tornei, missioni, carriera e nelle altre partite',
     ],
   },

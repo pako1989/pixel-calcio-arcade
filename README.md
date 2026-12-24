@@ -25,7 +25,7 @@ Partite veloci 5 contro 5 contro la CPU, effetti, power-up e campi diversi, ognu
 ## Modalità
 
 - **Partita veloce**: scegli squadre, campo, difficoltà e durata.
-- **Calcio 3D**: la stessa partita vista in 3D, con tre visuali (TV, DIETRO, DALL'ALTO) da scegliere prima o durante la partita col tasto VISTA (tasto N). In Opzioni, GRAFICA: 3D la accende anche nelle altre modalità che si giocano sul campo.
+- **Calcio 3D**: la stessa partita vista in 3D, con tre visuali (TV, DIETRO, DALL'ALTO) da scegliere prima o durante la partita col tasto VISTA (tasto N). Anche i rigori sono in 3D. In Opzioni, GRAFICA: 3D la accende anche nelle altre modalità che si giocano sul campo.
 - **Partita grande (11 contro 11)**: nella Partita veloce, nella riga 5V5 | 11V11 scegli uno dei moduli a 11 (4-4-2, 4-3-3, 3-5-2). Campo ingrandito (si gioca sui campi senza ostacoli, gli altri ripiegano sullo Stadio), squadre da 11 con i tuoi titolari più sei giocatori in base alla forza della squadra, un radar in alto con tutti i giocatori, intervallo con cambi e pagella compatta. Esperienza e crescita restano quelle dei titolari.
 - **Torneo**: la Coppa Pixel a 8 squadre, quarti, semifinale e finale. Un campo diverso a ogni turno, la finale allo Stadio. Le coppe vinte restano in bacheca.
 - **Missioni**: 12 sfide con obiettivi speciali (rimonta da 0-2, gol col super tiro, porta inviolata, gol lampo...). Si sbloccano un po' alla volta.

@@ -54,6 +54,8 @@ export interface StageFrame {
   aim: { x: number; y: number; z: number; c: number }[];
   celebration: string;
   ballSkin: string;
+  /** Rigori: inquadratura decisa da `Penalty3D` e portiere sollevato da terra. */
+  pen?: { view: CamView; rate: number; keeper: Player; lift: number };
 }
 
 const PU_COLORS = { fuoco: 0xff7a1a, turbo: 0xffe03a, muro: 0xff9a7a, ghiaccio: 0x3fd0ff, calamita: 0xff4a8a, gigante: 0xffa020 } as const;
@@ -103,6 +105,7 @@ export class Stage3D {
   private replaying = false;
   private v3 = new THREE.Vector3();
   private lost = false;
+  private sized = '';
 
   constructor(private sim: MatchSim, private cfg: MatchConfig, pitchCanvas: HTMLCanvasElement, private host: HTMLCanvasElement, private icon: (key: string) => HTMLCanvasElement) {
     const { renderer, canvas } = sharedRenderer();
@@ -110,7 +113,7 @@ export class Stage3D {
     this.canvas = canvas;
     this.W = sim.W;
     this.H = sim.H;
-    host.parentElement!.insertBefore(canvas, host);
+    this.attach();
     canvas.style.cssText = 'position:absolute;display:block;image-rendering:auto;pointer-events:none';
     // il canvas di Phaser resta sopra, con il campo trasparente
     host.style.position = 'relative';
@@ -217,6 +220,12 @@ export class Stage3D {
     this.applyQuality();
   }
 
+  /** Rimette il canvas condiviso sotto a Phaser (dopo i rigori, che usano un altro stadio). */
+  attach() {
+    if (!this.canvas.isConnected) this.host.parentElement!.insertBefore(this.canvas, this.host);
+    this.sized = '';
+  }
+
   private onLost = (e: Event) => {
     e.preventDefault();
     this.lost = true;
@@ -270,7 +279,6 @@ export class Stage3D {
     this.resize();
   }
 
-  private sized = '';
   /** Il campo 3D sta esattamente sotto al canvas di Phaser. */
   resize() {
     const r = this.host.getBoundingClientRect();
@@ -311,6 +319,14 @@ export class Stage3D {
   project(x: number, y: number, z: number, w: number, h: number): { x: number; y: number; ok: boolean } {
     const v = this.v3.set(x, y, z).project(this.camera);
     return { x: ((v.x + 1) / 2) * w, y: ((1 - v.y) / 2) * h, ok: v.z < 1 };
+  }
+
+  /** Punto dello schermo -> punto sul piano verticale x = gx (la porta). */
+  hitPlaneX(gx: number, sx: number, sy: number, w: number, h: number): { y: number; z: number } | null {
+    const o = this.camera.position;
+    const d = this.v3.set((sx / w) * 2 - 1, 1 - (sy / h) * 2, 0.5).unproject(this.camera).sub(o);
+    const k = (gx - o.x) / d.x;
+    return k > 0 && Number.isFinite(k) ? { y: o.y + d.y * k, z: o.z + d.z * k } : null;
   }
 
   shake(ms: number, k: number) {
@@ -355,6 +371,7 @@ export class Stage3D {
   update(f: StageFrame) {
     const { dt, t } = f;
     const sim = this.sim;
+    if (!this.canvas.isConnected) this.attach();
     this.resize();
     if (!!f.replay !== this.replaying) {
       this.replaying = !!f.replay;
@@ -408,7 +425,7 @@ export class Stage3D {
       const hands = this.inHands(p);
       let facing = p.facing;
       // in tuffo il portiere guarda il campo e si allunga di lato
-      if (p.state === 'dive') facing = p.team === 0 ? 0 : Math.PI;
+      if (p.state === 'dive' && !f.pen) facing = p.team === 0 ? 0 : Math.PI;
       const hero = p.state === 'celebrate' && sim.phase === 'goal' && p === b.lastTouch && p.team === this.cfg.humanTeam;
       if (p.state === 'celebrate' && speed < 30) facing = Math.atan2(this.cam.pz - z, this.cam.px - x);
       v.pose(
@@ -418,12 +435,13 @@ export class Stage3D {
           ready: p.isGK && Math.hypot(b.x - p.x, b.y - p.y) < (sim.daPortiere && mine ? 300 : 190),
           throwIn: this.throwing(p),
           holding: hands,
-          diveSide: Math.sign(p.vy || Math.sin(p.facing) || 1) * (p.team === 0 ? 1 : -1),
+          diveSide: Math.sign(p.vy || Math.sin(p.facing) || 1) * (p.team === 0 && !f.pen ? 1 : -1),
           wasSlide: o.slid,
           celebration: hero ? f.celebration : 'salto',
         },
         x, z, facing, dt,
       );
+      if (f.pen?.keeper === p) v.root.position.y = f.pen.lift;
       const stone = p.spKind === 'pietra' && p.spT > 0;
       v.tint(stone ? (Math.floor(t * 10) % 2 ? 0xc8f090 : 0x9ad04a) : sim.ice[p.team === 0 ? 1 : 0] > 0 ? 0x88eeff : null);
       // nel replay chi passa davanti all'obiettivo non deve coprire l'azione
@@ -608,7 +626,10 @@ export class Stage3D {
     const spread = sim.teamSize > 5 ? 1.18 : sim.second ? 1.2 : 1;
     let want: CamView;
     let rate = 5;
-    if (f.replay) {
+    if (f.pen) {
+      want = f.pen.view;
+      rate = f.pen.rate;
+    } else if (f.replay) {
       want = this.replayView(f.replay);
       rate = f.replay.head < 2 ? Infinity : 7;
     } else if (sim.phase === 'goal' && b.lastTouch && sim.phaseT < 99) {

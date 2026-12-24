@@ -960,6 +960,7 @@ export class MatchScene extends Phaser.Scene {
         keeper: pen.keeper.def,
         night: !!cfg.night || cfg.pitch.id === 'tetto',
         weather: cfg.weather ?? 'sereno',
+        view3d: this.is3d ? cfg : undefined,
         onDone: (o, u) => {
           this.penOpen = false;
           this.ctrl.reset();
