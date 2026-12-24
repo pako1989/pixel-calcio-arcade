@@ -58,6 +58,8 @@ export interface MatchLaunch {
   spotlight?: number;
   /** Supermosse sempre attive, anche se spente nelle opzioni (missioni che le chiedono). */
   forceSpecials?: boolean;
+  /** Campo in 3D (true) o vista classica (false); se manca decide la scelta in Opzioni. */
+  view3d?: boolean;
   /** Dati extra della modalità (es. turno del torneo, id della missione). */
   modeData?: unknown;
 }

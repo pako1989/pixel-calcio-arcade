@@ -62,7 +62,7 @@ interface Kit {
   boots: number;
 }
 
-const DIGITS: Record<number, string[]> = {
+export const DIGITS: Record<number, string[]> = {
   0: ['111', '101', '101', '101', '111'],
   1: ['010', '110', '010', '010', '111'],
   2: ['111', '001', '111', '100', '111'],

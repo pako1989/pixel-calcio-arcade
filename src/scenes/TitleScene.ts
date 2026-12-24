@@ -87,9 +87,10 @@ export class TitleScene extends Phaser.Scene {
     for (const m of MODES) {
       const b = button(
         this,
-        lx,
+        // la prima riga è divisa: partita veloce e la stessa partita in 3D
+        m.id === 'quick' ? lx - 38 : lx,
         y,
-        210,
+        m.id === 'quick' ? 134 : 210,
         step - 3,
         m.title,
         () => {
@@ -106,6 +107,14 @@ export class TitleScene extends Phaser.Scene {
         },
       );
       if (!m.available) b.setEnabled(false);
+      if (m.id === 'quick') {
+        button(this, lx + 69, y, 72, step - 3, 'CALCIO 3D', () => {
+          if (isTouch()) goFullscreen();
+          sfx.unlock();
+          this.scene.launch('setup', { mode: '3d' });
+          this.scene.stop();
+        }, { color: 0x1b8fd0, badge: 'NUOVO', size: 7 });
+      }
       y += step;
     }
 

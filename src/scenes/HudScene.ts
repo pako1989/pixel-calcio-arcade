@@ -48,6 +48,8 @@ export class HudScene extends Phaser.Scene {
   private halftime?: HalftimeUi;
   private aiutoPortiere = false;
   private pauseBtn!: Button;
+  /** Cambio di telecamera (solo in 3D). */
+  private camBtn?: Button;
   private superBtn?: TouchButton;
   private lastScore = '';
   private help?: Phaser.GameObjects.Container;
@@ -76,6 +78,8 @@ export class HudScene extends Phaser.Scene {
     this.msgQueue = [];
     this.pauseLayer = undefined;
     this.halftime = undefined;
+    // le scritte della partita prima non esistono più
+    this.windT = this.condT = this.goalT = undefined;
     this.input.addPointer(3);
     this.g = this.add.graphics();
     this.ctrlG = this.add.graphics();
@@ -111,6 +115,16 @@ export class HudScene extends Phaser.Scene {
     this.nameKey = '';
     this.cutinUntil = 0;
     this.pauseBtn = button(this, 0, 0, 26, 22, 'II', () => this.togglePause(true), { size: 8 });
+
+    this.camBtn = undefined;
+    if (this.match.is3d && !this.duo) {
+      const go = () => {
+        const name = this.match.nextCamera();
+        this.showMsg({ text: 'VISTA ' + name, color: '#3fd0ff', ms: 800 });
+      };
+      this.camBtn = button(this, 0, 0, 34, 18, 'VISTA', go, { size: 5, color: 0x1b6fa0 });
+      this.input.keyboard!.addKey(Phaser.Input.Keyboard.KeyCodes.N).on('down', go);
+    }
 
     if (this.touch) {
       const mk = (id: TouchButton['id'], label: string, color: number, owner: 0 | 1 = 0): TouchButton => ({
@@ -204,7 +218,7 @@ export class HudScene extends Phaser.Scene {
     const v = this.match.cameras.main.worldView;
     const kx = rw / sim.W;
     const ky = rh / sim.H;
-    g.lineStyle(1, 0xffffff, 0.6).strokeRect(x + Math.max(0, v.x) * kx, y + Math.max(0, v.y) * ky, Math.min(v.width, sim.W) * kx, Math.min(v.height, sim.H) * ky);
+    if (!this.match.is3d) g.lineStyle(1, 0xffffff, 0.6).strokeRect(x + Math.max(0, v.x) * kx, y + Math.max(0, v.y) * ky, Math.min(v.width, sim.W) * kx, Math.min(v.height, sim.H) * ky);
     const cfg = this.match.launch.config;
     for (const p of sim.players) {
       const h = sim.isHuman(p);
@@ -256,6 +270,7 @@ export class HudScene extends Phaser.Scene {
       this.cronT.setPosition(8, top).setWordWrapWidth(Math.max(120, W / 2 - 108));
     }
     this.pauseBtn.c.setPosition(W - 22, 18);
+    this.camBtn?.c.setPosition(W - 22, 46);
     this.voteT?.setPosition(W - 42, 18);
     // pulsanti touch: arco in basso a destra
     const pos: Record<string, [number, number, number]> = {
@@ -460,7 +475,10 @@ export class HudScene extends Phaser.Scene {
     // controlli touch
     const cg = this.ctrlG;
     cg.clear();
-    if (this.touch && !this.pauseLayer && !this.halftime) {
+    // durante il replay i tasti non servono: si guarda e basta
+    const watching = this.match.replaying;
+    if (watching) for (const b of this.buttons) b.label.setVisible(false);
+    if (this.touch && !this.pauseLayer && !this.halftime && !watching) {
       this.drawControls(0);
       if (this.duo) sim.asSecond(() => this.drawControls(1));
     }
@@ -568,7 +586,8 @@ export class HudScene extends Phaser.Scene {
   private showCenterMsg(m: HudMessage) {
     const W = this.scale.width;
     const H = this.scale.height;
-    const y = H * 0.38;
+    // in 3D al centro c'è chi esulta: la scritta sta più in alto
+    const y = H * (this.match.is3d ? 0.27 : 0.38);
     const { c } = shadowTxt(this, W / 2, y, m.text, 32, m.color ?? '#ffffff', '#1a1222', 4);
     if (m.sub) {
       const s = txt(this, 0, 30, m.sub, 8, '#ffffff');
