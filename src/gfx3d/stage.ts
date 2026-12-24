@@ -426,7 +426,9 @@ export class Stage3D {
       );
       const stone = p.spKind === 'pietra' && p.spT > 0;
       v.tint(stone ? (Math.floor(t * 10) % 2 ? 0xc8f090 : 0x9ad04a) : sim.ice[p.team === 0 ? 1 : 0] > 0 ? 0x88eeff : null);
-      v.root.visible = p.out <= 0 || p.x > -20;
+      // nel replay chi passa davanti all'obiettivo non deve coprire l'azione
+      const inLens = !!f.replay && Math.hypot(x - this.cam.px, z - this.cam.pz) < 48;
+      v.root.visible = !inLens && (p.out <= 0 || p.x > -20);
       this.blobAt(i, x, z, p.state === 'slide' || p.state === 'dive' ? 10 : 6.5);
       if (p.sprinting && speed > 120 && Math.random() < dt * 14) this.fx.burst('dust', 1, x - p.vx * 0.04, 1, z - p.vy * 0.04);
       if (p.state === 'slide' && Math.random() < dt * 40) this.fx.burst('dust', 1, x, 1, z);

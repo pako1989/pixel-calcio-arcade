@@ -1041,6 +1041,8 @@ export class MatchScene extends Phaser.Scene {
     this.onScreen = false;
     this.replaySeed++;
     this.stage3d?.startReplay(frames[goalOffset]?.b[0] > this.sim.W / 2);
+    // già dal primo fotogramma si vede l'azione, non l'esultanza
+    this.applySnap(frames[0]);
     this.events.emit('replay', true);
   }
 
