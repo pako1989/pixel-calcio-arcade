@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import type { Difficulty, PlayerDef, TeamDef, Weather } from '../sim/types';
+import type { Difficulty, MatchConfig, PlayerDef, TeamDef, Weather } from '../sim/types';
 import type { MatchOutcome } from '../modes/modes';
 import { FRAME, frameIndex, makePlayerSheet, runPose } from '../gfx/sprites';
 import { button, COLORS, panel, shadowTxt, txt } from '../ui/ui';
@@ -9,7 +9,11 @@ import { commentary } from '../audio/commentary';
 import { Rng } from '../sim/math';
 import { backToMenu } from './demo';
 import { drawGoalBackground, drawGoalNet, GOAL_H, GOAL_HW, GROUND_Y, SPOT_Y } from '../gfx/goalView';
-import { save } from '../save/storage';
+import { load, save } from '../save/storage';
+import { drawPitch } from '../gfx/pitchArt';
+import { PITCHES } from '../data/pitches';
+import { load3D, stageClass } from '../gfx3d/load';
+import { Penalty3D } from '../gfx3d/penalty3d';
 import { newAlbum } from '../modes/album';
 import {
   cpuDive,
@@ -43,6 +47,8 @@ export interface SinglePenalty {
   keeper: PlayerDef;
   night?: boolean;
   weather?: Weather;
+  /** Partita in 3D: si calcia nello stesso stadio. */
+  view3d?: MatchConfig;
   /** Esito e punto della porta (u da -1 a 1). */
   onDone: (o: PenOutcome, u: number) => void;
 }
@@ -99,6 +105,12 @@ export class PenaltyScene extends Phaser.Scene {
   /** Due giocatori: tuffo scelto di nascosto dal portiere. */
   private secret: GoalPoint | null = null;
 
+  /** Rigori in 3D: gli sprite 2D restano nascosti e guidano solo i tempi. */
+  private p3?: Penalty3D;
+  private no3d = false;
+  private diveStart = -1;
+  private shotT = 0;
+
   private get duo(): boolean {
     return !!this.d.standalone?.duo;
   }
@@ -130,13 +142,52 @@ export class PenaltyScene extends Phaser.Scene {
     this.bigMsg = undefined;
     this.endLayer = undefined;
     this.boardTxt = [];
+    this.p3 = undefined;
+    this.diveStart = -1;
+    this.shotT = 0;
+  }
+
+  /** Configurazione dello stadio se questi rigori vanno in 3D. */
+  private config3d(): MatchConfig | null {
+    if (this.no3d) return null;
+    if (this.d.single) return this.d.single.view3d ?? null;
+    const o = this.d.outcome?.launch;
+    if (!(o?.view3d ?? load().settings.view3d === true)) return null;
+    return o?.config ?? { home: this.teams[0], away: this.teams[1], pitch: PITCHES.stadio, difficulty: this.diff, durationSec: 60, powerUps: false, goldenGoal: false, humanTeam: null };
+  }
+
+  /** Stadio 3D al posto dello sfondo disegnato. False = si resta in 2D. */
+  private create3d(cfg: MatchConfig): boolean {
+    const p = cfg.pitch;
+    const key = `pitch_${p.id}_${p.width}x${p.height}_${p.goalWidth}`;
+    if (!this.textures.exists(key)) drawPitch(this, p, key);
+    const img = (k: string) => this.textures.get(k).getSourceImage() as HTMLCanvasElement;
+    try {
+      this.p3 = new Penalty3D(cfg, img(key), this.game.canvas, img);
+    } catch {
+      this.no3d = true;
+      return false;
+    }
+    // la partita sotto non deve trasparire
+    const under = this.scene.get('match');
+    const shown = under.scene.isActive() && under.scene.isVisible();
+    if (shown) under.scene.setVisible(false);
+    this.events.once('shutdown', () => {
+      this.p3?.dispose();
+      this.p3 = undefined;
+      if (shown) under.scene.setVisible(true);
+    });
+    return true;
   }
 
   private map(p: GoalPoint): { x: number; y: number } {
+    if (this.p3) return this.p3.map(p, this.scale.width, this.scale.height);
     return { x: this.cx + p.u * GOAL_HW, y: GROUND_Y - p.v * GOAL_H };
   }
 
   private unmap(x: number, y: number): GoalPoint {
+    const q = this.p3?.unmap(x, y, this.scale.width, this.scale.height);
+    if (q) return q;
     return { u: (x - this.cx) / GOAL_HW, v: (GROUND_Y - y) / GOAL_H };
   }
 
@@ -144,8 +195,21 @@ export class PenaltyScene extends Phaser.Scene {
     const W = this.scale.width;
     const H = this.scale.height;
     this.cx = Math.round(W / 2);
+    const cfg3 = this.config3d();
+    if (cfg3 && !stageClass()) {
+      this.phase = 'end';
+      this.add.rectangle(0, 0, W, H, 0x14111f).setOrigin(0);
+      txt(this, this.cx, H / 2, 'PREPARO LO STADIO 3D...', 10, '#ffd23f');
+      const me = this.d;
+      void load3D().then((ok) => {
+        if (this.d !== me || !this.scene.isActive()) return;
+        this.no3d = !ok;
+        this.scene.restart(me);
+      });
+      return;
+    }
     this.cameras.main.fadeIn(300, 10, 8, 20);
-    this.drawBackground(W, H);
+    if (!cfg3 || !this.create3d(cfg3)) this.drawBackground(W, H);
 
     this.netG = this.add.graphics().setDepth(2);
     this.drawNet(0);
@@ -154,6 +218,8 @@ export class PenaltyScene extends Phaser.Scene {
     this.kicker = this.add.sprite(this.cx - 40, H + 90, '__DEFAULT').setScale(4.2).setOrigin(0.5, 22 / FRAME).setDepth(8);
     this.ballShadow = this.add.image(this.cx, SPOT_Y + 4, 'ballShadow').setScale(3).setAlpha(0.35).setDepth(6);
     this.ball = this.add.sprite(this.cx, SPOT_Y, 'ball', 0).setScale(3).setOrigin(0.5, 0.75).setDepth(7);
+
+    if (this.p3) this.cameras.main.ignore([this.netG, this.keeper, this.kicker, this.ballShadow, this.ball]);
 
     this.reticle = this.add.graphics().setDepth(20);
     this.meterG = this.add.graphics().setDepth(20);
@@ -309,7 +375,11 @@ export class PenaltyScene extends Phaser.Scene {
     // tiratore di spalle, portiere avversario in porta
     this.kicker.setTexture(`pen_${t}_${idx}`, frameIndex('up', 'idle')).setPosition(this.cx - 46, this.scale.height + 90).setFlipX(false);
     this.keeper.setTexture(`pen_gk_${1 - t}`, frameIndex('down', 'idle')).setPosition(this.cx, GROUND_Y + 2).setRotation(0).setOrigin(0.5, 22 / FRAME).setFlipX(false);
-    this.ball.setPosition(this.cx, SPOT_Y).setScale(3).setVisible(true).setAngle(0);
+    const gk = one ? one.keeper : keeperOf(this.teams[1 - t]);
+    this.p3?.setup(t, this.taker, gk);
+    this.diveStart = -1;
+    this.shotT = 0;
+    this.ball.setAlpha(1).setPosition(this.cx, SPOT_Y).setScale(3).setVisible(true).setAngle(0);
     this.ballShadow.setPosition(this.cx, SPOT_Y + 4).setScale(3).setVisible(true);
     this.drawNet(0);
     this.aim = null;
@@ -347,6 +417,10 @@ export class PenaltyScene extends Phaser.Scene {
   }
 
   private inGoalArea(p: Phaser.Input.Pointer) {
+    if (this.p3) {
+      const a = this.unmap(p.x, p.y);
+      return Math.abs(a.u) < 1.4 && a.v > -0.5 && a.v < 1.7;
+    }
     return p.y < GROUND_Y + 40 && p.y > 40 && Math.abs(p.x - this.cx) < GOAL_HW + 60;
   }
 
@@ -397,7 +471,7 @@ export class PenaltyScene extends Phaser.Scene {
     const { x, y } = this.map(this.aim);
     // più vicino ai pali = più rischio (cerchio più grande)
     const risk = Math.max(0, Math.abs(this.aim.u) - 0.6) + Math.max(0, this.aim.v - 0.7);
-    const r = 9 + (1.2 - this.taker.stats.shot) * 14 + risk * 20;
+    const r = (9 + (1.2 - this.taker.stats.shot) * 14 + risk * 20) * (this.p3 ? 0.8 : 1);
     g.lineStyle(3, 0x1a1222).strokeCircle(x, y, r);
     g.lineStyle(1, 0xffd23f).strokeCircle(x, y, r);
     g.fillStyle(0xffd23f).fillRect(x - 1, y - 6, 2, 12).fillRect(x - 6, y - 1, 12, 2);
@@ -485,6 +559,7 @@ export class PenaltyScene extends Phaser.Scene {
   }
 
   private animateDive(d: GoalPoint, ms: number) {
+    this.diveStart = 0;
     const { x, y } = this.map(d);
     const side = d.u < 0 ? -1 : 1;
     if (Math.abs(d.u) < 0.22) {
@@ -555,6 +630,7 @@ export class PenaltyScene extends Phaser.Scene {
       sfx.ooh();
       commentary.say('penPost');
       this.showBig('PALO!', undefined, good ? '#3fd0ff' : '#ff5a5a');
+      this.p3?.stage.shake(200, 0.012);
       this.cameras.main.shake(150, 0.006);
       this.tweens.add({ targets: this.ball, y: GROUND_Y + 40, x: x - (this.shot.u < 0 ? -50 : 50), scale: 2, duration: 500, ease: 'Quad.easeOut' });
     } else {
@@ -702,12 +778,35 @@ export class PenaltyScene extends Phaser.Scene {
       default:
         break;
     }
+    this.sync3d(dt);
     // portiere che si muove sulla linea in attesa
     if ((this.phase === 'hide' || this.phase === 'aim' || this.phase === 'power' || this.phase === 'cpuRun') && !this.dive) {
       const t = this.time.now / 1000;
       this.keeper.x = this.cx + Math.sin(t * 2.2) * 10;
       this.keeper.setFrame(frameIndex('down', Math.sin(t * 4.4) > 0 ? 'idle' : 'celebrate'));
     }
+  }
+
+  /** Un fotogramma dei rigori in 3D: stessi tempi del 2D. */
+  private sync3d(dt: number) {
+    const p3 = this.p3;
+    if (!p3) return;
+    const ph = this.phase;
+    if (this.diveStart >= 0) this.diveStart += dt;
+    const flying = ph === 'flight' || ph === 'result' || (ph === 'end' && this.shotT > 0);
+    if (flying) this.shotT += dt;
+    const run = ph === 'userKick' ? this.phaseT / this.kickAt : ph === 'cpuRun' ? (this.phaseT - 0.5) / (this.kickAt - 0.5) : 0;
+    p3.update(dt, {
+      phase: ph === 'flight' ? 'volo' : flying ? 'esito' : run > 0 ? 'rincorsa' : 'attesa',
+      run: Phaser.Math.Clamp(run, 0, 1),
+      t: this.shotT,
+      shot: this.shot,
+      dive: this.diveStart >= 0 ? this.dive : null,
+      diveT: Math.max(0, this.diveStart),
+      outcome: this.outcome,
+    });
+    // la telecamera si assesta: il mirino segue la porta
+    if (ph === 'aim' || ph === 'power') this.drawReticle();
   }
 
   /** Rincorsa del tiratore (k da 0 a 1). */

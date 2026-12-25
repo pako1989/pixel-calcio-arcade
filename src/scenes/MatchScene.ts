@@ -6,7 +6,7 @@ import { chooseHumanPassTarget } from '../sim/ai';
 import { TENUTA_MAX } from '../sim/portiere';
 import { restartLanding } from '../sim/restarts';
 import { drawBlock, drawCrowd, drawGoals, drawObstacle, drawPitch, MARGIN, THEMES, Z_SCALE, BAR_H } from '../gfx/pitchArt';
-import { GOAL_DEPTH, PASS_LOB_T, PASS_THROUGH_T } from '../sim/match';
+import { GOAL_DEPTH, PASS_LOB_T, PASS_THROUGH_T, type FreeKick } from '../sim/match';
 import { FRAME, frameIndex, makePlayerSheet, runPose, type Dir, type Pose } from '../gfx/sprites';
 import { sfx } from '../audio/sfx';
 import { music } from '../audio/music';
@@ -15,13 +15,17 @@ import { Controls } from '../input/controls';
 import type { MatchLaunch } from '../modes/modes';
 import type { PenaltyData } from './PenaltyScene';
 import { demoLaunch, fixKits } from './demo';
-import { load, progressOf, salvaRicordi } from '../save/storage';
+import { load, progressOf, salvaRicordi, save } from '../save/storage';
 import { GIOCATE } from '../sim/memoria';
 import { ballTint, equipped, GROWTH_MODES, grownTeam, isRival, kitVariant } from '../modes/progress';
 import { TallyTracker } from '../modes/tally';
 import { Cronaca, type CronacaLine } from '../modes/cronaca';
 import { voteFor } from '../modes/ratings';
 import { LIVE } from '../modes/spogliatoio';
+import { load3D, stageClass } from '../gfx3d/load';
+import type { Stage3D } from '../gfx3d/stage';
+import type { MatchFx } from '../gfx3d/fx3d';
+import { CAM_MODES, CAM_NAMES, stickToField, type CamMode } from '../gfx3d/camera3d';
 
 interface PSprite {
   p: Player;
@@ -104,12 +108,7 @@ export class MatchScene extends Phaser.Scene {
   private slowT = 0;
   private endT = 0;
   private camPt = { x: 0, y: 0 };
-  private fx!: {
-    dust: Phaser.GameObjects.Particles.ParticleEmitter;
-    spark: Phaser.GameObjects.Particles.ParticleEmitter;
-    fire: Phaser.GameObjects.Particles.ParticleEmitter;
-    confetti: Phaser.GameObjects.Particles.ParticleEmitter;
-    stars: Phaser.GameObjects.Particles.ParticleEmitter;
+  private fx!: MatchFx & {
     weather?: Phaser.GameObjects.Particles.ParticleEmitter;
     splash?: Phaser.GameObjects.Particles.ParticleEmitter;
   };
@@ -151,6 +150,16 @@ export class MatchScene extends Phaser.Scene {
   private prevOwner: Player | null = null;
   private liveN = 0;
   private lastVote = -1;
+  /** Campo in 3D: disegna tutto lui, questa scena tiene regole, suoni e scritte. */
+  private stage3d?: Stage3D;
+  /** Il motore 3D si sta scaricando. */
+  private waiting3d = false;
+  /** 3D non disponibile su questo dispositivo (o file non scaricato): si gioca in 2D. */
+  private no3d = false;
+  /** Gli oggetti creati ora stanno sullo schermo, sopra il campo 3D. */
+  private onScreen = false;
+  private replaySeed = 0;
+  private t3 = 0;
 
   constructor() {
     super('match');
@@ -193,7 +202,37 @@ export class MatchScene extends Phaser.Scene {
     this.crowdA = this.crowdB = undefined;
     this.bumperNodes = [];
     this.geyserG = undefined;
+    this.stage3d = undefined;
+    this.waiting3d = false;
+    this.onScreen = false;
+    this.replaySeed = Math.floor(Math.random() * 3);
+    this.t3 = 0;
     this.ctrl.reset();
+    this.ctrl2.reset();
+  }
+
+  /** Questa partita si gioca in 3D (modalità CALCIO 3D, o grafica 3D scelta per tutte le partite). */
+  private get wants3d(): boolean {
+    return !this.launch.demo && !this.no3d && (this.launch.view3d ?? load().settings.view3d === true);
+  }
+  get is3d(): boolean {
+    return !!this.stage3d;
+  }
+
+  /** Scarica il motore 3D la prima volta, poi riparte; se non ci riesce si gioca in 2D. */
+  private wait3d() {
+    this.waiting3d = true;
+    const W = this.scale.width;
+    const H = this.scale.height;
+    this.add.rectangle(0, 0, W, H, 0x14111f).setOrigin(0).setScrollFactor(0);
+    this.add.text(W / 2, H / 2, 'PREPARO LO STADIO 3D...', { fontFamily: '"Press Start 2P", monospace', fontSize: '10px', color: '#ffd23f' }).setOrigin(0.5).setScrollFactor(0);
+    const me = this.origLaunch;
+    void load3D().then((ok) => {
+      // intanto si può essere usciti o aver avviato altro
+      if (this.origLaunch !== me || !this.waiting3d) return;
+      this.no3d = !ok;
+      this.scene.restart(me);
+    });
   }
 
   /**
@@ -221,6 +260,10 @@ export class MatchScene extends Phaser.Scene {
 
   create() {
     const cfg = this.launch.config;
+    if (this.wants3d && !stageClass()) {
+      this.wait3d();
+      return;
+    }
     this.sim = new MatchSim(cfg);
     const sim = this.sim;
     if (this.launch.startScore) sim.score = [...this.launch.startScore];
@@ -236,6 +279,7 @@ export class MatchScene extends Phaser.Scene {
     const sizeTag = `${pitch.width}x${pitch.height}_${pitch.goalWidth}`;
     const pitchKey = `pitch_${pitch.id}_${sizeTag}`;
     if (!this.textures.exists(pitchKey)) drawPitch(this, pitch, pitchKey);
+    if (this.wants3d && this.create3d(pitchKey)) return;
     this.add.image(-MARGIN, -MARGIN, pitchKey).setOrigin(0).setDepth(0);
     drawCrowd(this, pitch, cfg.home.colors.shirt, cfg.away.colors.shirt, 'crowdA', 'crowdB');
     this.crowdA = this.add.image(-MARGIN, -MARGIN, 'crowdA').setOrigin(0).setDepth(1);
@@ -503,7 +547,86 @@ export class MatchScene extends Phaser.Scene {
     cam.centerOn(W / 2, H / 2);
     if (!this.launch.demo) cam.fadeIn(300, 10, 8, 20);
 
-    // --- tastiera ---
+    this.setupKeys();
+    this.scale.on('resize', this.onResize, this);
+    this.events.once('shutdown', () => {
+      this.scale.off('resize', this.onResize, this);
+      sfx.stopCrowd();
+    });
+    this.startShow(night && !th.night);
+    this.syncSprites(0);
+  }
+
+  /** Stadio 3D sotto al canvas di Phaser: qui restano solo barre, scritte e replay. */
+  private create3d(pitchKey: string): boolean {
+    const Stage = stageClass()!;
+    const cfg = this.launch.config;
+    try {
+      this.stage3d = new Stage(this.sim, cfg, this.textures.get(pitchKey).getSourceImage() as HTMLCanvasElement, this.game.canvas, (k) => this.textures.get(k).getSourceImage() as HTMLCanvasElement);
+    } catch {
+      // niente secondo contesto WebGL: si prosegue in 2D
+      this.no3d = true;
+      return false;
+    }
+    const st = this.stage3d;
+    st.mode = this.camMode();
+    this.fx = st.fx;
+    const cam = this.cameras.main;
+    cam.removeBounds();
+    cam.setZoom(1);
+    this.baseZoom = 1;
+    cam.shake = (ms = 100, k = 0.05) => {
+      st.shake(ms, typeof k === 'number' ? k : k.x);
+      return cam;
+    };
+    const hide = (o: Phaser.GameObjects.GameObject) => {
+      if (!this.onScreen) cam.ignore(o);
+    };
+    this.events.on('addedtoscene', hide);
+    this.overlay(() => {
+      this.chargeG = this.add.graphics().setScrollFactor(0).setDepth(27);
+    });
+    const w = cfg.weather ?? 'sereno';
+    this.rainOn = w === 'pioggia' || w === 'temporale';
+    this.setupKeys();
+    this.events.once('shutdown', () => {
+      this.events.off('addedtoscene', hide);
+      sfx.stopCrowd();
+      st.dispose();
+      this.stage3d = undefined;
+    });
+    cam.fadeIn(350, 10, 8, 20);
+    this.startShow(!!cfg.night && !THEMES[cfg.pitch.id].night);
+    this.sync3d(0);
+    return true;
+  }
+
+  /** Crea oggetti che in 3D restano visibili sopra il campo. */
+  private overlay<T>(fn: () => T): T {
+    this.onScreen = true;
+    try {
+      return fn();
+    } finally {
+      this.onScreen = false;
+    }
+  }
+
+  private camMode(): CamMode {
+    const m = load().settings.cam3d as CamMode;
+    // in due sullo stesso telefono serve la vista neutra
+    return this.sim.second ? 'tv' : CAM_MODES.includes(m) ? m : 'tv';
+  }
+
+  /** Cambia telecamera 3D e la ricorda; restituisce il nome della nuova vista. */
+  nextCamera(): string {
+    const st = this.stage3d;
+    if (!st || this.sim.second) return CAM_NAMES.tv;
+    st.mode = CAM_MODES[(CAM_MODES.indexOf(st.mode) + 1) % CAM_MODES.length];
+    save((d) => (d.settings.cam3d = st.mode));
+    return CAM_NAMES[st.mode];
+  }
+
+  private setupKeys() {
     const K = Phaser.Input.Keyboard.KeyCodes;
     this.keys = this.input.keyboard!.addKeys({
       up: K.UP, down: K.DOWN, left: K.LEFT, right: K.RIGHT,
@@ -515,24 +638,21 @@ export class MatchScene extends Phaser.Scene {
       p1shoot: K.F, p1pass: K.G, p1sprint: K.R, p1special: K.T,
       p2shoot: K.K, p2pass: K.L, p2sprint: K.O, p2special: K.U,
     }) as Record<string, Phaser.Input.Keyboard.Key>;
+  }
 
-    this.scale.on('resize', this.onResize, this);
-    this.events.once('shutdown', () => {
-      this.scale.off('resize', this.onResize, this);
-      sfx.stopCrowd();
-    });
-
+  /** HUD, pubblico, musica e frase d'apertura. `night` = partita in notturna su un campo di giorno. */
+  private startShow(night: boolean) {
+    const weather = this.launch.config.weather ?? 'sereno';
     if (!this.launch.demo) {
       this.scene.launch('hud');
-      sfx.startCrowd(th.crowd);
+      sfx.startCrowd(THEMES[this.launch.config.pitch.id].crowd);
       if (this.rainOn) sfx.startRain();
-      if (this.gusts) sfx.startWind();
+      if (weather === 'vento' || weather === 'temporale') sfx.startWind();
       music.play('match');
       const COND = { pioggia: 'rain', nebbia: 'fog', neve: 'snow', vento: 'windy', temporale: 'storm' } as const;
-      const cond = weather !== 'sereno' ? COND[weather] : night && !th.night ? 'night' : null;
+      const cond = weather !== 'sereno' ? COND[weather] : night ? 'night' : null;
       if (cond) this.time.delayedCall(400, () => commentary.say(cond));
     } else if (music.playing !== 'menu') music.play('menu');
-    this.syncSprites(0);
   }
 
   /** Torre faro: palo, pannello di lampade e alone. */
@@ -617,7 +737,22 @@ export class MatchScene extends Phaser.Scene {
     }
   }
 
+  /** Tuoni e raffiche in 3D: la grafica è dello stadio, qui i suoni. */
+  private weather3d(dt: number) {
+    const w = this.launch.config.weather;
+    if (this.rainOn) {
+      this.thunderT -= dt;
+      if (this.thunderT <= 0) {
+        this.thunderT = w === 'temporale' ? 7 + Math.random() * 9 : 16 + Math.random() * 18;
+        this.stage3d!.lightning();
+        sfx.thunder();
+      }
+    }
+    if (w === 'vento' || w === 'temporale') sfx.windLevel(Math.min(1, Math.hypot(this.sim.wind.x, this.sim.wind.y) / 140));
+  }
+
   private updateWeather(dt: number) {
+    if (this.stage3d) return this.weather3d(dt);
     const b = this.sim.ball;
     if (this.waveSheet) {
       const w = this.sim.wave;
@@ -716,6 +851,14 @@ export class MatchScene extends Phaser.Scene {
   }
 
   private readKeyboard() {
+    this.readInput();
+    const st = this.stage3d;
+    if (!st || st.mode !== 'dietro') return;
+    const c = this.ctrl;
+    [c.mx, c.my] = stickToField(st.mode, c.mx, c.my, this.sim.humanTeam === 1 ? -1 : 1);
+  }
+
+  private readInput() {
     if (this.sim.second) {
       this.readKeyboardDuo();
       return;
@@ -817,6 +960,7 @@ export class MatchScene extends Phaser.Scene {
         keeper: pen.keeper.def,
         night: !!cfg.night || cfg.pitch.id === 'tetto',
         weather: cfg.weather ?? 'sereno',
+        view3d: this.is3d ? cfg : undefined,
         onDone: (o, u) => {
           this.penOpen = false;
           this.ctrl.reset();
@@ -841,6 +985,7 @@ export class MatchScene extends Phaser.Scene {
       this.replayMeta = undefined;
       return;
     }
+    this.onScreen = true;
     if (!this.launch.demo) sfx.replay();
     const W = this.scale.width;
     const H = this.scale.height;
@@ -894,6 +1039,11 @@ export class MatchScene extends Phaser.Scene {
     this.replay = { frames, goalOffset, head: 0, live: this.snap(), liveZoom, layer, speedBadge, goalBanner, bannerShown: false };
     for (const o of [this.marker, this.hintMarker, this.ring, this.passRing, this.volleyRing, this.marker2, this.ring2]) o?.setVisible(false);
     this.chargeG.clear();
+    this.onScreen = false;
+    this.replaySeed++;
+    this.stage3d?.startReplay(frames[goalOffset]?.b[0] > this.sim.W / 2);
+    // già dal primo fotogramma si vede l'azione, non l'esultanza
+    this.applySnap(frames[0]);
     this.events.emit('replay', true);
   }
 
@@ -908,10 +1058,12 @@ export class MatchScene extends Phaser.Scene {
     r.layer.destroy();
     this.replay = undefined;
     const hasHuman = this.launch.config.humanTeam !== null;
-    this.marker.setVisible(hasHuman);
-    this.ring.setVisible(hasHuman);
-    this.marker2?.setVisible(true);
-    this.ring2?.setVisible(true);
+    if (!this.stage3d) {
+      this.marker.setVisible(hasHuman);
+      this.ring.setVisible(hasHuman);
+      this.marker2?.setVisible(true);
+      this.ring2?.setVisible(true);
+    }
     this.syncSprites(0);
     this.events.emit('replay', false);
   }
@@ -941,11 +1093,13 @@ export class MatchScene extends Phaser.Scene {
     if (i >= r.frames.length) return this.endReplay();
     this.applySnap(r.frames[i]);
     this.syncSprites(dt);
-    this.marker.setVisible(false);
-    this.hintMarker.setVisible(false);
-    this.ring.setVisible(false);
-    this.passRing.setVisible(false);
-    this.updateCamera(dt);
+    if (!this.stage3d) {
+      this.marker.setVisible(false);
+      this.hintMarker.setVisible(false);
+      this.ring.setVisible(false);
+      this.passRing.setVisible(false);
+      this.updateCamera(dt);
+    }
     const W = this.scale.width;
     const H = this.scale.height;
     const z = this.cameras.main.zoom;
@@ -954,6 +1108,8 @@ export class MatchScene extends Phaser.Scene {
 
   update(_t: number, deltaMs: number) {
     const dt = Math.min(deltaMs / 1000, 0.1);
+    if (this.waiting3d) return;
+    this.t3 += dt;
     if (this.replay) {
       this.updateReplay(dt);
       this.updateCrowd(dt);
@@ -983,7 +1139,7 @@ export class MatchScene extends Phaser.Scene {
       }
     }
     this.syncSprites(dt);
-    this.updateCamera(dt);
+    if (!this.stage3d) this.updateCamera(dt);
     this.updateCrowd(dt);
     this.updateWeather(dt);
     if (!this.launch.demo && (this.sim.phase === 'play' || this.sim.phase === 'goal')) {
@@ -1081,11 +1237,7 @@ export class MatchScene extends Phaser.Scene {
     const isGoal = e.type === 'goal';
     if (!label && !isGoal) return;
     if (label) {
-      const t = this.add
-        .text(me.x, me.y - 30, label, { fontFamily: '"Press Start 2P", monospace', fontSize: '8px', color: good ? '#5be37d' : '#ff7a7a', stroke: '#1a1222', strokeThickness: 3, resolution: 3 })
-        .setOrigin(0.5, 1)
-        .setDepth(5000);
-      this.tweens.add({ targets: t, y: me.y - 44, alpha: { from: 1, to: 0 }, duration: 1100, ease: 'Sine.easeOut', onComplete: () => t.destroy() });
+      this.floatText(me.x, me.y, label, 8, good ? '#5be37d' : '#ff7a7a', 1100);
     }
     const pt = this.tally.t.players[0][spot];
     if (!pt) return;
@@ -1095,6 +1247,20 @@ export class MatchScene extends Phaser.Scene {
       this.lastVote = v;
       this.events.emit('vote', v);
     }
+  }
+
+  /** Scritta che sale dalla testa di un giocatore (in 3D si proietta il punto sullo schermo). */
+  private floatText(x: number, y: number, s: string, size: number, color: string, ms: number) {
+    const st = this.stage3d;
+    const at = st ? st.project(x, 34, y, this.scale.width, this.scale.height) : { x, y: y - 30 };
+    const t = this.overlay(() =>
+      this.add
+        .text(at.x, at.y, s, { fontFamily: '"Press Start 2P", monospace', fontSize: `${size}px`, color, stroke: '#1a1222', strokeThickness: 3, resolution: 3 })
+        .setOrigin(0.5, 1)
+        .setDepth(5000),
+    );
+    if (st) t.setScrollFactor(0);
+    this.tweens.add({ targets: t, y: at.y - 14, alpha: { from: 1, to: 0 }, duration: ms, ease: 'Sine.easeOut', onComplete: () => t.destroy() });
   }
 
   private onEvent(e: SimEvent, demo: boolean, human: 0 | 1 | null) {
@@ -1195,7 +1361,8 @@ export class MatchScene extends Phaser.Scene {
         this.fx.spark.explode(30, b.x, b.y - 6);
         this.fx.stars.explode(20, b.x, b.y - 10);
         const w = cam.worldView;
-        for (let i = 0; i < 8; i++) this.fx.confetti.explode(14, w.x + Math.random() * w.width, w.y - 4);
+        if (this.stage3d) this.stage3d.goal(e.team);
+        else for (let i = 0; i < 8; i++) this.fx.confetti.explode(14, w.x + Math.random() * w.width, w.y - 4);
         this.tweens.add({ targets: cam, zoom: this.baseZoom * 1.18, duration: 380, yoyo: true, hold: 600, ease: 'Sine.easeInOut' });
         if (!demo) {
           const mine = human === e.team;
@@ -1227,11 +1394,7 @@ export class MatchScene extends Phaser.Scene {
         break;
       case 'ordine': {
         if (!quiet) sfx.whistle(1);
-        const c = this.add
-          .text(e.x, e.y - 34, 'STRETTI!', { fontFamily: '"Press Start 2P", monospace', fontSize: '9px', color: '#5be37d', stroke: '#1a1222', strokeThickness: 3, resolution: 3 })
-          .setOrigin(0.5, 1)
-          .setDepth(5000);
-        this.tweens.add({ targets: c, y: e.y - 48, alpha: { from: 1, to: 0 }, duration: 1300, ease: 'Sine.easeOut', onComplete: () => c.destroy() });
+        this.floatText(e.x, e.y - 4, 'STRETTI!', 9, '#5be37d', 1300);
         break;
       }
       case 'save':
@@ -1268,6 +1431,7 @@ export class MatchScene extends Phaser.Scene {
         if (!quiet) sfx.bumper();
         this.fx.spark.explode(14, e.x, e.y - 4);
         cam.shake(80, 0.004);
+        this.stage3d?.bumper(e.x, e.y);
         const node = this.bumperNodes.find((n) => Math.hypot(n.x - e.x, n.y - e.y) < 4);
         if (node) {
           this.tweens.killTweensOf(node.c);
@@ -1396,6 +1560,7 @@ export class MatchScene extends Phaser.Scene {
         this.fx.spark.explode(40, e.x, e.y - 6);
         this.fx.stars.explode(18, e.x, e.y - 12);
         this.tweens.add({ targets: cam, zoom: this.baseZoom * 1.22, duration: 260, yoyo: true, hold: 500, ease: 'Sine.easeOut' });
+        this.stage3d?.shock(e.x, e.y, e.color, e.id === 'tsunami' || e.id === 'muro');
         const ring = this.add.circle(e.x, e.y, 8, e.color, 0.25).setStrokeStyle(3, e.color).setDepth(60);
         this.tweens.add({ targets: ring, scale: e.id === 'tsunami' || e.id === 'muro' ? 9 : 5, alpha: 0, duration: 650, ease: 'Cubic.easeOut', onComplete: () => ring.destroy() });
         this.events.emit('cutin', { name: e.name, who: e.who, color: col, mine });
@@ -1417,6 +1582,7 @@ export class MatchScene extends Phaser.Scene {
       case 'switch':
         break;
       case 'sub': {
+        this.stage3d?.repaint(e.team, e.idx);
         // la riserva entra: nuova maglia col suo numero e aspetto
         const ps = this.ps.find((q) => q.p.team === e.team && q.p.idx === e.idx);
         if (ps) {
@@ -1579,30 +1745,37 @@ export class MatchScene extends Phaser.Scene {
     // punizione: traiettoria prevista con l'effetto
     const fk = this.sim.freeKick;
     if (this.sim.phase === 'freekick' && fk && this.sim.isHuman(fk.taker)) {
-      const b = this.sim.ball;
-      let x = b.x;
-      let y = b.y;
-      const a = fk.aim - fk.curl * 0.2;
-      const sp = 420;
-      let vx = Math.cos(a) * sp;
-      let vy = Math.sin(a) * sp;
-      let spin = fk.curl * 360;
-      const dt = 1 / 30;
       const blink = Math.floor(this.time.now / 160) % 2;
-      for (let i = 0; i < 26; i++) {
-        const s = Math.hypot(vx, vy);
-        const nvx = vx + (-vy / s) * spin * dt;
-        vy += (vx / s) * spin * dt;
-        vx = nvx;
-        spin *= Math.exp(-1.6 * dt);
-        x += vx * dt;
-        y += vy * dt;
+      for (const [i, { x, y }] of this.freeKickPath(fk).entries()) {
         if (i % 2 === blink) continue;
         g.fillStyle(0x1a1222, 0.6).fillRect(Math.round(x) - 1, Math.round(y) - 1, 4, 4);
         g.fillStyle(fk.curl === 0 ? 0xffffff : 0xffd23f).fillRect(Math.round(x), Math.round(y), 2, 2);
-        if (x < 0 || x > this.sim.W) break;
       }
     }
+  }
+
+  /** Traiettoria prevista della punizione, con l'effetto. */
+  private freeKickPath(fk: FreeKick): { x: number; y: number }[] {
+    const out: { x: number; y: number }[] = [];
+    let { x, y } = this.sim.ball;
+    const a = fk.aim - fk.curl * 0.2;
+    const sp = 420;
+    let vx = Math.cos(a) * sp;
+    let vy = Math.sin(a) * sp;
+    let spin = fk.curl * 360;
+    const dt = 1 / 30;
+    for (let i = 0; i < 26; i++) {
+      const s = Math.hypot(vx, vy);
+      const nvx = vx + (-vy / s) * spin * dt;
+      vy += (vx / s) * spin * dt;
+      vx = nvx;
+      spin *= Math.exp(-1.6 * dt);
+      x += vx * dt;
+      y += vy * dt;
+      out.push({ x, y });
+      if (x < 0 || x > this.sim.W) break;
+    }
+    return out;
   }
 
   /** Ripartenza del giocatore: freccia della direzione, punto di caduta del lancio e compagno del passaggio corto. */
@@ -1655,7 +1828,135 @@ export class MatchScene extends Phaser.Scene {
     return { dir: s > 0 ? 'down' : 'up', flip: false };
   }
 
+  /** Punti della mira a terra per il 3D: traiettoria della punizione o battuta della ripartenza. */
+  private aimPoints(): { x: number; y: number; z: number; c: number }[] {
+    const sim = this.sim;
+    const out: { x: number; y: number; z: number; c: number }[] = [];
+    const b = sim.ball;
+    const fk = sim.freeKick;
+    if (sim.phase === 'freekick' && fk && sim.isHuman(fk.taker)) {
+      for (const [i, p] of this.freeKickPath(fk).entries()) if (i % 2) out.push({ ...p, z: 0, c: fk.curl === 0 ? 0xffffff : 0xffd23f });
+      return out;
+    }
+    const r = sim.restart;
+    if (sim.phase !== 'restart' || !r || !r.placed || !r.human || !r.taker) return out;
+    for (let i = 1; i <= 5; i++) out.push({ x: b.x + Math.cos(r.aim) * (8 + i * 8), y: b.y + Math.sin(r.aim) * (8 + i * 8), z: 0, c: 0xffffff });
+    const land = restartLanding(sim, sim.charging ? sim.charge : 0);
+    if (!land) return out;
+    const c = sim.charging ? 0xffd23f : 0xd8dcf0;
+    for (let i = 1; i < 14; i++) {
+      const t = i / 14;
+      out.push({ x: b.x + (land.x - b.x) * t, y: b.y + (land.y - b.y) * t, z: Math.sin(t * Math.PI) * 36 * (sim.charging ? 1 : 0.5), c });
+    }
+    for (let i = 0; i < 8; i++) out.push({ x: land.x + Math.cos((i * Math.PI) / 4) * 11, y: land.y + Math.sin((i * Math.PI) / 4) * 11, z: 0, c });
+    return out;
+  }
+
+  /** Barra colorata sullo schermo, larga `w` e piena per `k`. */
+  private bar(x: number, y: number, w: number, h: number, k: number, col: number) {
+    const g = this.chargeG;
+    g.fillStyle(0x1a1222, 0.9).fillRect(x - w / 2 - 1, y - 1, w + 2, h + 2);
+    g.fillStyle(col).fillRect(x - w / 2, y, Math.round(w * Math.max(0, Math.min(1, k))), h);
+  }
+
+  /** Un fotogramma della partita in 3D. */
+  private sync3d(dt: number) {
+    const st = this.stage3d!;
+    if (this.penOpen) return;
+    const sim = this.sim;
+    const b = sim.ball;
+    const h = sim.human;
+    const live = !this.replay;
+    const mag = Math.hypot(this.ctrl.mx, this.ctrl.my);
+    const dir = h ? (mag > 0.15 ? Math.atan2(this.ctrl.my, this.ctrl.mx) : h.facing) : 0;
+    let target: Player | null = null;
+    if (live && h && b.owner === h && !sim.charging) target = (sim.passCharging && sim.passHold >= PASS_THROUGH_T ? sim.throughTarget(h, dir) : null) ?? chooseHumanPassTarget(sim, h, dir);
+    const rs = sim.restart;
+    if (live && sim.phase === 'restart' && rs?.placed && rs.human && rs.taker) target = chooseHumanPassTarget(sim, rs.taker, rs.aim);
+    st.update({
+      dt,
+      t: this.t3,
+      excite: this.excite,
+      ahead: this.hitStop > 0 ? 0 : this.acc,
+      replay: this.replay ? { head: this.replay.head, goal: this.replay.goalOffset, seed: this.replaySeed } : null,
+      zoom: this.replay ? 1 : this.cameras.main.zoom,
+      passTarget: target,
+      hint: live ? sim.switchHint : null,
+      volley: live && h && b.owner !== h ? sim.canVolley(h) : null,
+      aim: live ? this.aimPoints() : [],
+      celebration: this.celebration,
+      ballSkin: this.ballSkin,
+    });
+    this.draw3dBars();
+  }
+
+  /** Barre e segnali sopra il campo 3D: carica, fiato, energia, cartellini, bersaglio del portiere. */
+  private draw3dBars() {
+    const st = this.stage3d!;
+    const sim = this.sim;
+    const g = this.chargeG;
+    g.clear();
+    if (this.replay || sim.phase === 'goal') return;
+    // lo zoom della camera Phaser qui non deve spostare le barre
+    const W = this.scale.width;
+    const H = this.scale.height;
+    const z = this.cameras.main.zoom;
+    g.setScale(1 / z).setPosition(W / 2 - W / 2 / z, H / 2 - H / 2 / z);
+    const at = (p: { x: number; y: number }, up: number) => {
+      const q = st.project(p.x, up, p.y, W, H);
+      return { x: Math.round(q.x), y: Math.round(q.y), ok: q.ok };
+    };
+    const t = this.t3;
+    const player = (p: Player, energy: boolean) => {
+      const top = at(p, 40);
+      const low = at(p, -1);
+      if (!top.ok) return;
+      if (sim.passCharging && sim.passHold > 0.12) this.bar(top.x, top.y - 5, 26, 3, sim.passHold / PASS_LOB_T, sim.passHold >= PASS_LOB_T ? 0xff8ad8 : sim.passHold >= PASS_THROUGH_T ? 0x6ae6ff : 0xffffff);
+      else if (sim.charging) {
+        const c = sim.charge;
+        this.bar(top.x, top.y - 5, 26, 4, c, c < 0.5 ? 0x5be37d : c < 0.85 ? 0xffd23f : sim.superBar[p.team] >= 1 ? 0xff3fa4 : 0xff5a3a);
+      }
+      let y = low.y + 5;
+      if (energy && sim.specialsOn && (!p.isGK || sim.daPortiere)) {
+        this.bar(low.x, y, 20, 2, p.energy, p.energy >= 1 ? (Math.floor(t * 8) % 2 ? 0xffd23f : 0xff3fa4) : 0x3fd0ff);
+        y += 4;
+      }
+      if ((!p.isGK || sim.daPortiere) && (p.stamina < 0.98 || p.sprinting)) this.bar(low.x, y, 20, 2, p.stamina, p.stamina > 0.5 ? 0x5be37d : p.stamina > 0.2 ? 0xffd23f : 0xff5a3a);
+    };
+    const h = sim.human;
+    if (h) player(h, true);
+    if (sim.human2) sim.asSecond(() => player(sim.human!, false));
+    if (h && sim.daPortiere) {
+      const m = sim.tiroInArrivo;
+      if (m) {
+        const q = at({ x: h.x, y: Phaser.Math.Clamp(m.y, sim.goalTop - 6, sim.goalBottom + 6) }, 10);
+        const col = m.t < 0.42 ? 0xff5a3a : 0xffd23f;
+        g.lineStyle(2, col, 0.95).strokeCircle(q.x, q.y, 6 + Math.min(26, m.t * 40));
+        g.fillStyle(col, 0.8).fillCircle(q.x, q.y, 3);
+      }
+      if (sim.ball.owner === h && sim.inOwnBox(h.team, h.x, h.y) && h.holdT > 2) {
+        const q = at(h, 46);
+        this.bar(q.x, q.y - 12, 24, 2, 1 - (h.holdT - 2) / (TENUTA_MAX - 2), 0xffffff);
+      }
+    }
+    if (!sim.cfg.fouls) return;
+    for (const p of sim.players) {
+      if (!p.injured && p.out <= 0 && !p.yellows) continue;
+      const q = at(p, 32);
+      if (!q.ok) continue;
+      if (p.out > 0 || p.yellows > 0) {
+        g.fillStyle(0x1a1222).fillRect(q.x + 6, q.y - 5, 6, 8);
+        g.fillStyle(p.out > 0 ? 0xff3a3a : 0xffd23f).fillRect(q.x + 7, q.y - 4, 4, 6);
+      }
+      if (p.injured) {
+        g.fillStyle(0xffffff).fillRect(q.x - 13, q.y - 4, 7, 7);
+        g.fillStyle(0xe8443a).fillRect(q.x - 11, q.y - 3, 3, 5).fillRect(q.x - 12, q.y - 2, 5, 3);
+      }
+    }
+  }
+
   private syncSprites(dt: number) {
+    if (this.stage3d) return this.sync3d(dt);
     const sim = this.sim;
     const t = this.time.now / 1000;
     for (const { p, spr, shadow } of this.ps) {
@@ -2063,13 +2364,13 @@ export class MatchScene extends Phaser.Scene {
   }
 
   private updateCrowd(dt: number) {
-    if (!this.crowdA || !this.crowdB) return;
+    if (!this.stage3d && (!this.crowdA || !this.crowdB)) return;
     const b = this.sim.ball;
     // tensione: palla vicino a una porta
     const nearGoal = Math.min(b.x, this.sim.W - b.x) < 140 ? 0.35 : 0;
     this.excite = Math.max(nearGoal, this.excite - dt * 0.25);
     this.crowdT -= dt;
-    if (this.crowdT <= 0) {
+    if (this.crowdT <= 0 && this.crowdA && this.crowdB) {
       this.crowdT = 0.55 - this.excite * 0.45;
       const v = !this.crowdB.visible;
       this.crowdB.setVisible(v);

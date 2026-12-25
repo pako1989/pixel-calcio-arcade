@@ -10,6 +10,8 @@ import { fixKits, backToMenu } from './demo';
 import { sfx } from '../audio/sfx';
 import { alwaysNight, randomConditions, weatherAllowed } from '../data/weather';
 import type { PenaltyData } from './PenaltyScene';
+import { load3D } from '../gfx3d/load';
+import { CAM_MODES, CAM_NAMES, type CamMode } from '../gfx3d/camera3d';
 
 const DIFFS: Difficulty[] = ['facile', 'normale', 'difficile'];
 const DURS = [120, 150, 180, 300];
@@ -34,6 +36,9 @@ export class SetupScene extends Phaser.Scene {
   private pens = false;
   /** Due giocatori sullo stesso telefono. */
   private duo = false;
+  /** Modalità CALCIO 3D. */
+  private v3 = false;
+  private cam: CamMode = 'tv';
 
   constructor() {
     super('setup');
@@ -42,6 +47,9 @@ export class SetupScene extends Phaser.Scene {
   init(d?: { mode?: string }) {
     this.pens = d?.mode === 'rigori';
     this.duo = d?.mode === 'duo';
+    this.v3 = d?.mode === '3d';
+    // intanto che si scelgono squadre e campo il motore 3D si scarica
+    if (this.v3) void load3D();
   }
 
   create() {
@@ -58,6 +66,7 @@ export class SetupScene extends Phaser.Scene {
     this.formation = FORMATIONS.includes(s.formation as FormationId) ? (s.formation as FormationId) : '1-2-1';
     this.big = !!s.bigFormat;
     this.formation11 = FORMATIONS_11.includes(s.formation11 as FormationId) ? (s.formation11 as FormationId) : '4-4-2';
+    this.cam = CAM_MODES.includes(s.cam3d as CamMode) ? (s.cam3d as CamMode) : 'tv';
     this.cameras.main.fadeIn(200, 10, 8, 20);
     this.build();
     this.scale.on('resize', this.rebuild, this);
@@ -100,7 +109,7 @@ export class SetupScene extends Phaser.Scene {
     const W = this.scale.width;
     const H = this.scale.height;
     this.add.rectangle(0, 0, W, H, 0x0d0a1a, 0.78).setOrigin(0).setInteractive();
-    shadowTxt(this, W / 2, 18, this.pens ? 'SFIDA AI RIGORI' : this.duo ? 'DUE GIOCATORI' : 'PARTITA VELOCE', 16, this.pens ? '#ff7ab8' : this.duo ? '#3fd0ff' : '#ffd23f');
+    shadowTxt(this, W / 2, 18, this.pens ? 'SFIDA AI RIGORI' : this.duo ? 'DUE GIOCATORI' : this.v3 ? 'CALCIO 3D' : 'PARTITA VELOCE', 16, this.pens ? '#ff7ab8' : this.duo || this.v3 ? '#3fd0ff' : '#ffd23f');
 
     const cy = this.pens ? 92 : 84;
     const gap = Math.min(110, W * 0.17);
@@ -172,6 +181,18 @@ export class SetupScene extends Phaser.Scene {
     if (alwaysNight(p.id)) txt(this, W / 2 - 140, 308, 'ORA: sempre di notte su questo campo', 6, '#8a8fb0').setOrigin(0, 0.5);
     else row(308, 'ORA', ['GIORNO', 'NOTTE', 'A CASO'], TIME_OPTS.indexOf(this.night), (i) => (this.night = TIME_OPTS[i]));
 
+    if (this.v3) {
+      // telecamera di partenza (si cambia anche in partita)
+      txt(this, W / 2 - 98, H - 20, 'VISTA', 6, '#8a8fb0').setOrigin(1, 0.5);
+      const cb: Button[] = CAM_MODES.map((m, i) => {
+        const b = button(this, W / 2 - 60 + i * 72, H - 20, 66, 18, CAM_NAMES[m], () => {
+          this.cam = m;
+          cb.forEach((x, j) => x.setSelected(j === i));
+        }, { size: 6 });
+        b.setSelected(m === this.cam);
+        return b;
+      });
+    }
     button(this, 64, H - 26, 96, 26, 'INDIETRO', () => backToMenu(this), { color: 0x3a3d55 });
     const play = button(this, W - 90, H - 28, 150, 32, 'GIOCA!', () => this.start(), { color: COLORS.good, size: 16, textColor: '#1a1222' });
     this.tweens.add({ targets: play.c, scale: 1.05, duration: 600, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
@@ -231,6 +252,7 @@ export class SetupScene extends Phaser.Scene {
       d.settings.formation11 = this.formation11;
       d.settings.weather = this.weather;
       d.settings.night = this.night;
+      if (this.v3) d.settings.cam3d = this.cam;
     });
     const rnd = randomConditions(pitch.id, Math.random);
     let weather = this.weather === 'caso' ? rnd.weather : this.weather;
@@ -238,6 +260,7 @@ export class SetupScene extends Phaser.Scene {
     const night = alwaysNight(pitch.id) || (this.night === 'caso' ? Math.random() < 0.4 : this.night === 'notte');
     const launch: MatchLaunch = {
       mode: this.duo ? 'duo' : 'quick',
+      view3d: this.v3 || undefined,
       config: {
         twoPlayer: this.duo || undefined,
         home,

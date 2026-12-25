@@ -50,7 +50,8 @@ export function gameWidth(): number {
 const game = new Phaser.Game({
   type: Phaser.AUTO,
   parent: 'game',
-  backgroundColor: '#14111f',
+  // trasparente: il campo 3D si disegna in un canvas sotto a questo (lo sfondo è quello della pagina)
+  transparent: true,
   pixelArt: true,
   roundPixels: true,
   antialias: false,

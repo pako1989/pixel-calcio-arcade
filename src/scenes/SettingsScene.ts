@@ -198,6 +198,18 @@ export class SettingsScene extends Phaser.Scene {
     });
     txt(this, W / 2, y + 14, 'Se ripeti sempre la stessa giocata, te la chiudono', 6, '#8a8fb0');
 
+    // stadio 3D per tutte le partite (la modalità CALCIO 3D lo usa sempre)
+    const v3 = button(this, px + 58, py + 20, 96, 20, 'GRAFICA', () => {
+      save((d) => (d.settings.view3d = !d.settings.view3d));
+      draw3();
+    }, { size: 6 });
+    const draw3 = () => {
+      const on = !!load().settings.view3d;
+      v3.setLabel(on ? 'GRAFICA: 3D' : 'GRAFICA: 2D');
+      v3.setSelected(on);
+    };
+    draw3();
+
     button(this, px + pw - 46, py + 20, 72, 22, 'FATTO', () => this.scene.stop(), { color: 0x2f8be0, size: 6 });
   }
 

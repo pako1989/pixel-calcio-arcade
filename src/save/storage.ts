@@ -59,6 +59,10 @@ export interface SaveData {
     fatigue?: boolean;
     /** Avversari che imparano le tue giocate (attivo di serie). */
     impara?: boolean;
+    /** Grafica 3D in tutte le partite (spenta di serie: c'è la modalità CALCIO 3D). */
+    view3d?: boolean;
+    /** Telecamera 3D preferita: 'tv', 'dietro' o 'alta'. */
+    cam3d?: string;
     /** Istruzioni del portiere già viste. */
     tutorialPortiere?: boolean;
   };
