@@ -9,6 +9,7 @@ import { dailyState, today } from '../modes/daily';
 import { load } from '../save/storage';
 import { CHANGELOG, VERSION_TAG } from '../ui/version';
 import { openPersonalizza } from '../ui/personalizza';
+import { openSalvataggio } from '../ui/salvataggio';
 import { currentCustom } from '../data/custom';
 import { openCodiceSquadra, takePendingCode } from '../ui/codiceSquadra';
 
@@ -182,6 +183,7 @@ export class TitleScene extends Phaser.Scene {
       this.scene.launch('settings');
       this.scene.bringToTop('settings');
     });
+    button(this, W - 142, H - 24, 88, 24, 'SALVATAGGIO', () => openSalvataggio(), { color: 0x2f6fd0, size: 6 });
     if (isTouch()) {
       button(this, W - 74, H - 24, 36, 24, '[ ]', () => goFullscreen());
     }

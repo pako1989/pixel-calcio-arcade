@@ -11,6 +11,13 @@ export interface VersionEntry {
 
 export const CHANGELOG: VersionEntry[] = [
   {
+    version: 'v0.10.1',
+    items: [
+      'SALVATAGGIO: dal menu scarichi o condividi una copia di tutti i tuoi progressi',
+      'La copia si ricarica quando vuoi, anche su un altro telefono, e puoi tornare indietro',
+    ],
+  },
+  {
     version: 'v0.10.0',
     items: [
       'CALCIO 3D: dal menu la partita diventa in 3D, con stadio, pubblico, calciatori e porte veri da ogni lato',

@@ -17,7 +17,7 @@ import type { FormationId } from '../sim/types';
 import type { StranaSave } from '../modes/strana';
 import type { CupComp, CupHonour, CupState } from '../modes/cups';
 
-const KEY = 'pixel-calcio-arcade:v1';
+export const SAVE_KEY = 'pixel-calcio-arcade:v1';
 
 export interface SaveData {
   settings: {
@@ -137,7 +137,7 @@ let cache: SaveData | null = null;
 export function load(): SaveData {
   if (cache) return cache;
   try {
-    const raw = localStorage.getItem(KEY);
+    const raw = localStorage.getItem(SAVE_KEY);
     if (raw) {
       const d = JSON.parse(raw) as Partial<SaveData>;
       cache = { ...DEFAULTS, ...d, settings: { ...DEFAULTS.settings, ...d.settings }, record: { ...DEFAULTS.record, ...d.record } };
@@ -161,11 +161,19 @@ function migrateRules(s: SaveData['settings']) {
   if (s.penaltyKicks !== false) s.fouls = true;
 }
 
+let frozen = false;
+
+/** Dopo un ripristino, fino alla ricarica della pagina: i progressi vecchi in memoria non si scrivono più. */
+export function freezeSaves() {
+  frozen = true;
+}
+
 export function save(mut?: (d: SaveData) => void) {
   const d = load();
   if (mut) mut(d);
+  if (frozen) return;
   try {
-    localStorage.setItem(KEY, JSON.stringify(d));
+    localStorage.setItem(SAVE_KEY, JSON.stringify(d));
   } catch {
     /* ignora */
   }
