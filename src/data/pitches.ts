@@ -330,17 +330,40 @@ export const PITCH_ORDER: PitchId[] = [
   'bolgia',
 ];
 
-/** Campi che si possono ingrandire per l'11 contro 11 (senza ostacoli, respingenti o zone speciali). */
+/** Campi "da stadio" per le partite a 11 delle coppe (senza ostacoli, respingenti o zone speciali). */
 export const BIG_PITCHES: PitchId[] = ['stadio', 'spiaggia', 'neve', 'tetto', 'montagna', 'molo', 'luna', 'bolgia'];
 
-/** Versione "grande" di un campo per l'11 contro 11: più lungo, porte più larghe, giocatori un po' più rapidi. */
+const BIG_W = 1400;
+const BIG_H = 800;
+
+/**
+ * Versione "grande" di un campo per l'11 contro 11: più lungo, porte più larghe, giocatori un po' più rapidi.
+ * Ostacoli, muri, respingenti, fango e geyser si spostano in proporzione: ogni campo resta quello che è.
+ */
 export function bigPitch(p: PitchDef): PitchDef {
+  if (p.width >= BIG_W) return p;
+  const kx = BIG_W / p.width;
+  const ky = BIG_H / p.height;
+  const at = <T extends { x: number; y: number }>(o: T): T => ({ ...o, x: Math.round(o.x * kx), y: Math.round(o.y * ky) });
+  // chi è appoggiato a una sponda ci resta; gli altri si spostano col loro centro
+  const side = (v: number, size: number, big: number, L: number, BL: number) =>
+    v <= 6 ? v : L - v - size <= 6 ? BL - (L - v - size) - big : Math.round(((v + size / 2) * BL) / L - big / 2);
   return {
     ...p,
-    width: 1400,
-    height: 800,
-    goalWidth: 128,
+    width: BIG_W,
+    height: BIG_H,
+    goalWidth: Math.round((p.goalWidth * 128) / 104 / 2) * 2,
     playerSpeed: p.playerSpeed * 1.1,
     name: p.name + ' grande',
+    ...(p.obstacles && { obstacles: p.obstacles.map(at) }),
+    ...(p.bumpers && { bumpers: p.bumpers.map((b) => ({ ...at(b), r: Math.round(b.r * 1.3) })) }),
+    ...(p.mud && { mud: p.mud.map((m) => ({ ...at(m), rx: Math.round(m.rx * 1.5), ry: Math.round(m.ry * 1.5) })) }),
+    ...(p.geysers && { geysers: p.geysers.map((g) => ({ ...at(g), r: Math.round(g.r * 1.3) })) }),
+    ...(p.blocks && {
+      blocks: p.blocks.map((b) => {
+        const h = b.kind === 'muretto' ? Math.round(b.h * ky) : b.h;
+        return { ...b, h, x: side(b.x, b.w, b.w, p.width, BIG_W), y: side(b.y, b.h, h, p.height, BIG_H) };
+      }),
+    }),
   };
 }

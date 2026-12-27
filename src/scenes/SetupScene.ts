@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
 import { TEAMS, expandTeam } from '../data/teams';
-import { PITCHES, PITCH_ORDER, BIG_PITCHES, bigPitch } from '../data/pitches';
+import { PITCHES, PITCH_ORDER, bigPitch } from '../data/pitches';
 import { arrow, button, COLORS, panel, shadowTxt, txt, type Button } from '../ui/ui';
 import { load, save } from '../save/storage';
 import { makePlayerSheet, frameIndex } from '../gfx/sprites';
@@ -140,8 +140,7 @@ export class SetupScene extends Phaser.Scene {
     const g = this.add.graphics();
     panel(g, W / 2 - 200, 142, 400, 42, 0x1b1d2e, 0x2e3250, 0.92);
     txt(this, W / 2, 153, 'CAMPO: ' + p.name.toUpperCase(), 8, '#3fd0ff');
-    const bigOk = BIG_PITCHES.includes(p.id);
-    txt(this, W / 2, 170, this.big && !bigOk ? '11 contro 11: qui si gioca allo Stadio Arcade grande' : p.rule, 6, this.big && !bigOk ? '#ffb347' : '#d8dcf0', { wordWrap: { width: 330 }, align: 'center' });
+    txt(this, W / 2, 170, p.rule, 6, '#d8dcf0', { wordWrap: { width: 330 }, align: 'center' });
     arrow(this, W / 2 - 184, 163, -1, () => {
       this.pitch = (this.pitch - 1 + PITCH_ORDER.length) % PITCH_ORDER.length;
       sfx.select();
@@ -251,7 +250,7 @@ export class SetupScene extends Phaser.Scene {
     const home = big ? expandTeam(TEAMS[this.home]) : TEAMS[this.home];
     const away = fixKits(home, big ? expandTeam(TEAMS[this.away]) : TEAMS[this.away]);
     const chosen = PITCHES[PITCH_ORDER[this.pitch]];
-    const pitch = big ? bigPitch(BIG_PITCHES.includes(chosen.id) ? chosen : PITCHES.stadio) : chosen;
+    const pitch = big ? bigPitch(chosen) : chosen;
     save((d) => {
       d.settings.homeTeam = home.id;
       d.settings.awayTeam = TEAMS[this.away].id;

@@ -11,6 +11,7 @@ import {
 } from '../modes/portiere';
 import { PITCHES } from '../data/pitches';
 import { WEATHER_INFO } from '../data/weather';
+import { durationFor } from '../modes/undici';
 import { backToMenu, backToScene } from './demo';
 import { askName } from '../ui/nameInput';
 import { sfx } from '../audio/sfx';
@@ -271,7 +272,8 @@ export class PortiereScene extends Phaser.Scene {
       txt(this, rx + 32, y, PORTIERE_GOAL_TEXT[gl], 6, s.guanti[i][k] ? '#ffd23f' : '#ffffff').setOrigin(0, 0.5);
       if (k === 0) txt(this, rx + rw - 12, y, 'PER ANDARE AVANTI', 5, '#5be37d').setOrigin(1, 0.5);
     });
-    txt(this, cx, 226, c.rigori ? 'Pareggio: si va ai rigori, e pari tu.' : `Partita di ${Math.floor(c.duration / 60)}:${String(c.duration % 60).padStart(2, '0')}`, 6, '#8a8fb0');
+    const dur = durationFor(c.duration, load().settings.undici);
+    txt(this, cx, 226, c.rigori ? 'Pareggio: si va ai rigori, e pari tu.' : `Partita di ${Math.floor(dur / 60)}:${String(dur % 60).padStart(2, '0')}`, 6, '#8a8fb0');
 
     const play = button(this, cx, 256, Math.min(190, rw - 24), 30, won ? 'RIGIOCA' : 'IN CAMPO!', () => {
       sfx.select();

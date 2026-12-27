@@ -11,6 +11,14 @@ export interface VersionEntry {
 
 export const CHANGELOG: VersionEntry[] = [
   {
+    version: 'v0.12.0',
+    items: [
+      '11 CONTRO 11 OVUNQUE: in Opzioni, alla voce GIOCATORI, scegli 5 contro 5 o 11 contro 11 per tutte le modalità sul campo',
+      'Ogni campo ha la sua versione grande, con ostacoli e regole speciali; moduli 4-4-2, 4-3-3 e 3-5-2',
+      'PERSONALIZZA: il file delle squadre può avere anche i sei giocatori in più, con giocatori11',
+    ],
+  },
+  {
     version: 'v0.11.0',
     items: [
       '3D REALISTICO: terza grafica oltre a 2D e 3D, con calciatori dalle proporzioni vere, visi, pieghe della maglia, nome e numero',

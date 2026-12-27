@@ -9,7 +9,7 @@ import {
   type LgPlayer, type ShotInfo, type Side, type Step, newLeggenda,
 } from '../modes/leggenda';
 import { CY, FIELD_L, FIELD_W, FieldMatch, type FieldEvent } from '../modes/leggendaField';
-import { EPISODES, RUN_LINES, CAST, heroTeam, rivalTeam, type Episode, type LgLine, type Trigger } from '../modes/leggendaStory';
+import { EPISODES, RUN_LINES, CAST, heroTeam, lgUndici, AIUTO_11, rivalTeam, type Episode, type LgLine, type Trigger } from '../modes/leggendaStory';
 import { LgTalk } from './lgTalk';
 import { pickEvent, type EventFx } from '../modes/leggendaEventi';
 import { duelFx, fxSpeed, keeperFx, pop, shotFx, type Who } from './epicFx';
@@ -187,9 +187,10 @@ export class EpicMatchScene extends Phaser.Scene {
     const assist = diff === 'facile' ? 10 : diff === 'difficile' ? -2 : 4;
     const mine = stelle && this.stelle !== undefined ? starTeam(stelle) : heroTeam(this.epi);
     const opp = stelle && this.stelle !== undefined ? starOpponent(this.stelle, stelle.lineup as string[]) : rivalTeam(this.epi);
-    this.m = new FieldMatch(mine, opp, {
+    const undici = !!all.settings.undici;
+    this.m = new FieldMatch(undici ? lgUndici(mine, 0) : mine, undici ? lgUndici(opp, 1) : opp, {
       minutes: this.ep.minutes,
-      assist,
+      assist: assist + (undici ? AIUTO_11 : 0),
       known: this.stelle !== undefined ? starKnown(mine) : [...this.sv.learned],
       injured: this.ep.injured,
       // episodi che iniziano in svantaggio (solo nella storia, non nei tornei)

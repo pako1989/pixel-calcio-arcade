@@ -57,7 +57,7 @@ export const SURVIVAL_RULES: Record<SurvivalRuleId, SurvivalRuleDef> = {
   normal: {
     id: 'normal',
     name: 'ARCADE CLASSICO',
-    desc: 'Nessun modificatore: 5v5 puro e veloce.',
+    desc: 'Nessun modificatore: calcio puro e veloce.',
     mods: {},
   },
   super2x: {
@@ -166,6 +166,7 @@ function cloneTeam(t: TeamDef): TeamDef {
     ...t,
     colors: { ...t.colors },
     players: t.players.map(clonePlayer),
+    ...(t.extra && { extra: t.extra.map(clonePlayer) }),
   };
 }
 
@@ -213,7 +214,7 @@ export function generateRound(round: number, baseDiff: Difficulty, seed: number,
   // Scalatura graduale delle statistiche avversarie
   const boost = (round - 1) * 0.022 + (isBoss ? 0.05 : 0);
   if (boost > 0) {
-    for (const p of opp.players) {
+    for (const p of [...opp.players, ...(opp.extra ?? [])]) {
       for (const k of Object.keys(p.stats) as (keyof PlayerStats)[]) {
         p.stats[k] = clamp(p.stats[k] + boost, 0.5, 1.28);
       }

@@ -68,7 +68,8 @@ function formationOf(sim: MatchSim, team: 0 | 1): FormationId {
 
 export function homePos(sim: MatchSim, p: Player, attacking: boolean): Vec {
   const fId = formationOf(sim, p.team);
-  const [bx, by] = FORMATIONS[fId][p.idx] ?? [0.4, 0.5];
+  // senza portiere fisso (strada), a 11 chi sta dietro resta davanti alla porta
+  const [bx, by] = FORMATIONS[fId][p.idx] ?? (sim.teamSize > 5 ? [0.07, 0.5] : [0.4, 0.5]);
   const b = sim.ball;
   const bnx = sim.toTeamX(p.team, b.x);
   const bny = b.y / sim.H;

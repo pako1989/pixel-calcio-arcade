@@ -61,6 +61,8 @@ export interface TeamDef {
   /** Disegno della maglia. */
   pattern: 'plain' | 'stripes' | 'hoops' | 'half' | 'sash';
   players: PlayerDef[];
+  /** Chi si aggiunge ai cinque nell'11 contro 11 (di solito 3 difensori, 2 centrocampisti, 1 attaccante). Se manca, o non basta, gli altri nascono dalla forza della squadra. */
+  extra?: PlayerDef[];
   /** Solo squadre da 11: per ogni giocatore l'indice che aveva nella rosa da 5 (-1 = nato per l'11 contro 11). Serve a crescita ed esperienza. */
   core?: number[];
   /** Forza complessiva 1–5 (stelle). */

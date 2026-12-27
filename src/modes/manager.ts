@@ -9,8 +9,8 @@
 import { MatchSim } from '../sim/match';
 import { clamp, Rng } from '../sim/math';
 import type { Difficulty, MatchResult, PitchId, PlayerDef, PlayerStats, Role, TeamDef } from '../sim/types';
-import { FAMOUS_EU, FAMOUS_IT, FAMOUS_PROV, makePlayers, type TeamSeed } from '../data/teams';
-import { applyTeamPlayers } from '../data/overrides';
+import { FAMOUS_EU, FAMOUS_IT, FAMOUS_PROV, makeExtra, makePlayers, type TeamSeed } from '../data/teams';
+import { applyTeamExtra, applyTeamPlayers } from '../data/overrides';
 import { PITCHES } from '../data/pitches';
 import { randomConditions } from '../data/weather';
 import {
@@ -834,6 +834,11 @@ export function myTeamDef(st: ManagerState): TeamDef {
     stats: effectiveStats(p, roles[i]),
     look: p.look,
   }));
+  // a 11 contro 11 entrano anche le riserve sane, i migliori per primi; se non bastano arrivano ragazzi della primavera
+  const extra: PlayerDef[] = st.squad
+    .filter((p) => !p.injured && !st.lineup.includes(p.id) && p.role !== 'GK')
+    .sort((a, b) => playerOvr(b) - playerOvr(a))
+    .map((p) => ({ name: p.name, number: p.number, role: p.role, stats: effectiveStats(p, p.role), look: p.look }));
   return {
     id: ME,
     name: st.club.name,
@@ -841,6 +846,7 @@ export function myTeamDef(st: ManagerState): TeamDef {
     colors: st.club.colors,
     pattern: st.club.pattern,
     players,
+    extra,
     stars: clamp(Math.round((teamRating(st) - 30) / 12), 1, 5),
   };
 }
@@ -848,7 +854,7 @@ export function myTeamDef(st: ManagerState): TeamDef {
 export function clubTeamDef(st: ManagerState, c: MClub): TeamDef {
   let h = 0;
   for (const ch of c.id) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
-  return {
+  const t: TeamDef = {
     id: c.id,
     name: c.name,
     short: c.short,
@@ -857,6 +863,8 @@ export function clubTeamDef(st: ManagerState, c: MClub): TeamDef {
     players: applyTeamPlayers(c.id, makePlayers(h + st.season * 7919, c.level)),
     stars: clamp(Math.round(c.level), 1, 5),
   };
+  t.extra = applyTeamExtra(c.id, makeExtra(t));
+  return t;
 }
 
 export function matchPitch(st: ManagerState): PitchId {
@@ -944,7 +952,7 @@ export interface WeekReport {
  * della sua squadra), simula le altre, applica allenamento e finanze e passa
  * alla giornata successiva. A fine calendario chiude la stagione.
  */
-export function applyManagerResult(st: ManagerState, myGoals: number, oppGoals: number, myScorers: string[]): WeekReport {
+export function applyManagerResult(st: ManagerState, myGoals: number, oppGoals: number, myScorers: string[], onPitch: string[] = []): WeekReport {
   const rng = new Rng(st.seed + st.season * 7001 + st.week * 37 + myGoals * 3 + oppGoals);
   const f = myFixture(st)!;
   const home = f.h === ME;
@@ -970,7 +978,7 @@ export function applyManagerResult(st: ManagerState, myGoals: number, oppGoals: 
       }
     }
   }
-  playersAfterMatch(st, won, lost, myScorers, rng, 20, notes);
+  playersAfterMatch(st, won, lost, myScorers, rng, 20, notes, onPitch);
 
   // allenamento della settimana
   const tr = TRAININGS[st.training];
@@ -1035,7 +1043,7 @@ export function applyManagerResult(st: ManagerState, myGoals: number, oppGoals: 
 }
 
 /** Energia, morale, presenze, gol e infortuni dopo una partita. */
-function playersAfterMatch(st: ManagerState, won: boolean, lost: boolean, scorers: string[], rng: Rng, cost: number, notes: string[]) {
+function playersAfterMatch(st: ManagerState, won: boolean, lost: boolean, scorers: string[], rng: Rng, cost: number, notes: string[], onPitch: string[]) {
   const startersIds = new Set(st.lineup);
   for (const p of st.squad) {
     const starter = startersIds.has(p.id);
@@ -1049,6 +1057,11 @@ function playersAfterMatch(st: ManagerState, won: boolean, lost: boolean, scorer
         p.injured = Math.max(1, 1 + Math.floor(rng.next() * 3) - injuryShorten(st.staff?.medico ?? 0));
         notes.unshift(`Infortunio! ${p.name} starà fuori ${p.injured} ${p.injured === 1 ? 'settimana' : 'settimane'}.`);
       }
+    } else if (onPitch.includes(p.name)) {
+      // riserva entrata in campo nell'11 contro 11
+      p.apps++;
+      p.energy -= Math.round(cost / 2);
+      p.morale += 1;
     } else {
       p.morale -= 2;
     }
@@ -1415,7 +1428,7 @@ export interface CupReport {
  * Registra la partita di coppa (pens: chi ha vinto ai rigori, se pari).
  * Chi perde è fuori e il resto della coppa si gioca da solo.
  */
-export function applyCupResult(st: ManagerState, my: number, opp: number, scorers: string[], pensWon?: boolean): CupReport {
+export function applyCupResult(st: ManagerState, my: number, opp: number, scorers: string[], pensWon?: boolean, onPitch: string[] = []): CupReport {
   const c = st.cup!;
   const rng = new Rng(st.seed + st.season * 313 + c.round * 71 + my * 5 + opp);
   const oppId = cupOpponent(c)!;
@@ -1428,7 +1441,7 @@ export function applyCupResult(st: ManagerState, my: number, opp: number, scorer
   }
   cupRound(st, rng, { a: ME, b: oppId, ga: my, gb: opp, winner: won ? ME : oppId, pens });
   const notes: string[] = [];
-  playersAfterMatch(st, won, !won, scorers, rng, 12, notes);
+  playersAfterMatch(st, won, !won, scorers, rng, 12, notes, onPitch);
   const base = c.europe ? EURO_PRIZE : CUP_PRIZE[st.division];
   let prize = 0;
   const oppName = clubOf(st, oppId).name;
@@ -1458,9 +1471,9 @@ export interface MatchApplied {
 }
 
 /** Applica il risultato della prossima partita, di coppa o di campionato. */
-export function applyMatch(st: ManagerState, my: number, opp: number, scorers: string[], pensWon?: boolean): MatchApplied {
-  if (cupDue(st)) return { cup: applyCupResult(st, my, opp, scorers, pensWon) };
-  return { week: applyManagerResult(st, my, opp, scorers) };
+export function applyMatch(st: ManagerState, my: number, opp: number, scorers: string[], pensWon?: boolean, onPitch: string[] = []): MatchApplied {
+  if (cupDue(st)) return { cup: applyCupResult(st, my, opp, scorers, pensWon, onPitch) };
+  return { week: applyManagerResult(st, my, opp, scorers, onPitch) };
 }
 
 // ---------------------------------------------------------------- obiettivi

@@ -20,6 +20,8 @@ export interface FileTeam {
   colori: Record<string, string>;
   disegno: string;
   giocatori: FilePlayer[];
+  /** I sei in più dell'11 contro 11 (solo se personalizzati). */
+  giocatori11?: FilePlayer[];
 }
 
 export interface FilePlayer {
@@ -48,6 +50,13 @@ function fromB64Url(code: string): string {
 
 /** Codice compatto della squadra. */
 export function encodeTeam(t: FileTeam): string {
+  const pack = (p: FilePlayer) => [
+    p.nome,
+    p.numero,
+    p.ruolo,
+    ...STAT_KEYS.map((k) => Number(p[k] ?? 60)),
+    ...LOOK_KEYS.map((k) => strip(String(p.aspetto?.[k] ?? ''))),
+  ];
   const arr = [
     1,
     t.id,
@@ -56,13 +65,8 @@ export function encodeTeam(t: FileTeam): string {
     t.stelle,
     t.disegno,
     COLOR_KEYS.map((k) => strip(t.colori[k] ?? '#ffffff')),
-    t.giocatori.map((p) => [
-      p.nome,
-      p.numero,
-      p.ruolo,
-      ...STAT_KEYS.map((k) => Number(p[k] ?? 60)),
-      ...LOOK_KEYS.map((k) => strip(String(p.aspetto?.[k] ?? ''))),
-    ]),
+    t.giocatori.map(pack),
+    ...(t.giocatori11?.length ? [t.giocatori11.map(pack)] : []),
   ];
   return CODE_PREFIX + toB64Url(JSON.stringify(arr));
 }
@@ -89,6 +93,15 @@ export function decodeTeam(raw: string): { team?: FileTeam; error?: string } {
   const [, id, nome, sigla, stelle, disegno, colors, players] = arr as [number, string, string, string, number, string, string[], unknown[][]];
   if (typeof id !== 'string' || typeof nome !== 'string' || !players.length) return { error: 'Codice non valido.' };
   const hex = (v: unknown) => (typeof v === 'string' && /^[0-9a-f]{6}$/i.test(v) ? '#' + v : String(v ?? ''));
+  const unpack = (p: unknown[]) => {
+    const out: FilePlayer = { nome: String(p[0] ?? ''), numero: Number(p[1]) || 1, ruolo: String(p[2] ?? ''), aspetto: {} };
+    STAT_KEYS.forEach((k, i) => (out[k] = Number(p[3 + i])));
+    LOOK_KEYS.forEach((k, i) => {
+      const v = p[9 + i];
+      if (v !== undefined && v !== '') out.aspetto[k] = k === 'taglio' || k === 'barba' ? String(v) : hex(v);
+    });
+    return out;
+  };
   const team: FileTeam = {
     id,
     nome,
@@ -96,16 +109,9 @@ export function decodeTeam(raw: string): { team?: FileTeam; error?: string } {
     stelle: Number(stelle) || 3,
     colori: Object.fromEntries(COLOR_KEYS.map((k, i) => [k, hex(colors[i])])),
     disegno: String(disegno ?? 'unita'),
-    giocatori: players.map((p) => {
-      const out: FilePlayer = { nome: String(p[0] ?? ''), numero: Number(p[1]) || 1, ruolo: String(p[2] ?? ''), aspetto: {} };
-      STAT_KEYS.forEach((k, i) => (out[k] = Number(p[3 + i])));
-      LOOK_KEYS.forEach((k, i) => {
-        const v = p[9 + i];
-        if (v !== undefined && v !== '') out.aspetto[k] = k === 'taglio' || k === 'barba' ? String(v) : hex(v);
-      });
-      return out;
-    }),
+    giocatori: players.map(unpack),
   };
+  if (Array.isArray(arr[8]) && arr[8].every(Array.isArray)) team.giocatori11 = (arr[8] as unknown[][]).map(unpack);
   return { team };
 }
 

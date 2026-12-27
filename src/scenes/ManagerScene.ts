@@ -433,7 +433,7 @@ export class ManagerScene extends Phaser.Scene {
       this.playerRow(g, 8, y, lw, p, { selected: this.sel === p.id }, () => this.tapSquad(p.id));
       y += 20;
     });
-    if (y < H - 60) txt(this, 8 + lw / 2, y + 10, 'Tocca due giocatori per scambiarli', 6, '#5a5f80');
+    if (y < H - 60) txt(this, 8 + lw / 2, y + 10, load().settings.undici ? 'Tocca due giocatori per scambiarli · a 11 entrano anche le riserve' : 'Tocca due giocatori per scambiarli', 6, '#5a5f80');
 
     // pannello destro: modulo + giocatore scelto
     const rx = 16 + lw;

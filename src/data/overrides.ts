@@ -41,6 +41,8 @@ export interface TeamOv {
   pattern?: TeamDef['pattern'];
   /** Per posizione in rosa: null = giocatore non toccato. */
   players?: (PlayerOv | null)[];
+  /** I sei in più dell'11 contro 11, per posizione. */
+  extra?: (PlayerOv | null)[];
 }
 
 export type LgStatKey = 'drb' | 'pas' | 'sht' | 'tck' | 'blk' | 'gk' | 'sta';
@@ -99,6 +101,13 @@ export function applyTeamPlayers(teamId: string, players: PlayerDef[]): PlayerDe
   const ov = active.teams[teamId]?.players;
   if (!ov) return players;
   return players.map((p, i) => applyPlayerOv(p, ov[i]));
+}
+
+/** Come sopra, per i sei giocatori in più dell'11 contro 11. */
+export function applyTeamExtra(teamId: string, extra: PlayerDef[]): PlayerDef[] {
+  const ov = active.teams[teamId]?.extra;
+  if (!ov) return extra;
+  return extra.map((p, i) => applyPlayerOv(p, ov[i]));
 }
 
 /** Squadre e personaggi della Leggenda del Pallone. */

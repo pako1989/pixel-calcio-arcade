@@ -50,6 +50,8 @@ export interface SaveData {
     halftime?: boolean;
     /** Modulo tattico in Partita veloce. */
     formation?: FormationId;
+    /** Tutte le modalità a 11 contro 11 (predefinito: 5 contro 5). */
+    undici?: boolean;
     /** Partita veloce a 11 contro 11 e relativo modulo. */
     bigFormat?: boolean;
     formation11?: FormationId;

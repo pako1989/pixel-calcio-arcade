@@ -23,6 +23,7 @@ import {
   LG_STAT_KEYS,
   STAT_KEYS,
   emptyDiff,
+  applyPlayerOv,
   setActiveDiff,
   applyFaceOv,
   type CustomDiff,
@@ -36,7 +37,8 @@ import {
 } from './overrides';
 
 export const FORMAT_ID = 'pixel-calcio-personalizza';
-export const FORMAT_VERSION = 1;
+/** 2: rose da 11 ("giocatori11") e file che si aggiungono ("aggiungi"). I file della versione 1 si leggono ancora. */
+export const FORMAT_VERSION = 2;
 export const CUSTOM_KEY = 'pixel-calcio-arcade:personalizza';
 const MAX_FILE = 1_000_000;
 
@@ -130,13 +132,15 @@ interface TeamSnap {
   colors: TeamDef['colors'];
   pattern: TeamDef['pattern'];
   players?: PlayerDef[];
+  /** I sei in più dell'11 contro 11. */
+  extra?: PlayerDef[];
 }
 
 const clonePlayers = (ps: PlayerDef[]) => ps.map((p) => ({ ...p, stats: { ...p.stats }, look: { ...p.look }, skills: p.skills ? [...p.skills] : undefined }));
 
 /** Squadre selezionabili (con giocatori fissi). */
 const ORIG_TEAMS = new Map<string, TeamSnap>(
-  TEAMS.map((t) => [t.id, { name: t.name, short: t.short, stars: t.stars, colors: { ...t.colors }, pattern: t.pattern, players: clonePlayers(t.players) }]),
+  TEAMS.map((t) => [t.id, { name: t.name, short: t.short, stars: t.stars, colors: { ...t.colors }, pattern: t.pattern, players: clonePlayers(t.players), extra: clonePlayers(t.extra ?? []) }]),
 );
 
 /** Tutti i "semi" di squadra (Manager, Coppa d'Europa): stesso id = stessa squadra. */
@@ -217,6 +221,7 @@ export function activateCustom(diff: CustomDiff | null) {
     t.colors = { ...o.colors };
     t.pattern = o.pattern;
     t.players = clonePlayers(o.players!);
+    t.extra = clonePlayers(o.extra!);
   }
   for (const [s, o] of ORIG_SEEDS) {
     s.name = o.name;
@@ -241,14 +246,8 @@ export function activateCustom(diff: CustomDiff | null) {
     const ov = d.teams[t.id];
     if (!ov) continue;
     head(t, ov);
-    ov.players?.forEach((po, i) => {
-      const p = t.players[i];
-      if (!po || !p) return;
-      if (po.name !== undefined) p.name = po.name;
-      if (po.number !== undefined) p.number = po.number;
-      if (po.stats) Object.assign(p.stats, po.stats);
-      if (po.look) p.look = { ...p.look, ...po.look };
-    });
+    t.players = t.players.map((p, i) => applyPlayerOv(p, ov.players?.[i]));
+    t.extra = t.extra!.map((p, i) => applyPlayerOv(p, ov.extra?.[i]));
   }
   for (const s of ALL_SEEDS) {
     const ov = d.teams[s.id];
@@ -271,6 +270,8 @@ const ISTRUZIONI = [
   'Modifica i valori tra virgolette o i numeri, poi IMPORTA il file nel gioco (menu PERSONALIZZA).',
   'Puoi cancellare squadre, giocatori o campi che non vuoi cambiare: restano come nel gioco originale.',
   'Squadre e giocatori si riconoscono da "id" (non cambiarlo) e dalla posizione nella lista "giocatori".',
+  'giocatori: i cinque titolari. giocatori11: i sei che si aggiungono nelle partite a 11 contro 11 (3 difensori, 2 centrocampisti, 1 attaccante).',
+  'Se scrivi "aggiungi": true in cima, il file si somma alle modifiche già caricate invece di sostituirle.',
   'Il ruolo è solo un promemoria: non si può cambiare.',
   `Statistiche squadre: da ${LIMITS.stat[0]} a ${LIMITS.stat[1]} (80 = buono, 90 = campione). Stelle da 1 a 5. Numero di maglia da 1 a 99.`,
   `Sigla: da ${LIMITS.short[0]} a ${LIMITS.short[1]} lettere. Nome squadra max ${LIMITS.teamName} caratteri, nome giocatore max ${LIMITS.playerName}.`,
@@ -346,7 +347,7 @@ export function exportTemplate(): object {
     formato: FORMAT_ID,
     versione: FORMAT_VERSION,
     _istruzioni: ISTRUZIONI,
-    squadre: TEAMS.map((t) => ({ ...teamHead(t), giocatori: t.players.map(playerOut) })),
+    squadre: TEAMS.map((t) => ({ ...teamHead(t), giocatori: t.players.map(playerOut), giocatori11: (t.extra ?? []).map(playerOut) })),
     squadreManager: MANAGER_ONLY.map((s) => teamHead(s)),
     nazionali: NATIONS.map((s) => teamHead(s)),
     leggenda: {
@@ -381,6 +382,8 @@ export interface ParseResult {
   /** Avvisi: parti ignorate, il resto viene caricato. */
   warnings: string[];
   diff?: CustomDiff;
+  /** Il file si somma alla personalizzazione attiva invece di sostituirla ("aggiungi": true). */
+  add?: boolean;
   /** Quante cose cambiano. */
   summary?: { teams: number; players: number; leggenda: number };
 }
@@ -509,7 +512,7 @@ class Checker {
   }
 }
 
-const TEAM_KEYS = ['id', 'nome', 'sigla', 'stelle', 'colori', 'disegno', 'giocatori'];
+const TEAM_KEYS = ['id', 'nome', 'sigla', 'stelle', 'colori', 'disegno', 'giocatori', 'giocatori11'];
 const PLAYER_KEYS = ['nome', 'numero', 'ruolo', 'aspetto', ...Object.values(STAT_LABEL)];
 const LG_PLAYER_KEYS = ['id', 'nome', 'nomeDialoghi', 'numero', 'ruolo', 'squadra', 'aspetto', ...Object.values(LG_LABEL)];
 
@@ -573,6 +576,42 @@ function readFace(c: Checker, where: string, v: unknown, orig: Face): FaceOv | u
   return Object.keys(ov).length ? ov : undefined;
 }
 
+/** Legge una lista di giocatori (per posizione) e tiene solo ciò che è diverso dall'originale. */
+function readPlayers(c: Checker, where: string, label0: string, src: unknown[], origs: PlayerDef[] | undefined, size: number): (PlayerOv | null)[] {
+  const max = origs?.length ?? size;
+  if (src.length > max) c.warnings.push(`${where}: ci sono ${src.length} giocatori, la rosa ne ha ${max}: gli altri sono ignorati.`);
+  const list: (PlayerOv | null)[] = [];
+  src.slice(0, max).forEach((g, i) => {
+    const pw = `${where}, ${label0} ${i + 1}`;
+    if (!isObj(g)) {
+      if (g !== null) c.errors.push(`${pw}: deve essere un gruppo { "nome": ..., ... }.`);
+      list.push(null);
+      return;
+    }
+    const op = origs?.[i];
+    const label = `${pw} (${typeof g.nome === 'string' ? g.nome : op?.name ?? '?'})`;
+    c.unknown(label, g, PLAYER_KEYS);
+    const po: PlayerOv = {};
+    const n = c.str(`${label}, nome`, g.nome, LIMITS.playerName);
+    if (n !== undefined && n !== op?.name) po.name = n;
+    const num = c.num(`${label}, numero`, g.numero, LIMITS.number[0], LIMITS.number[1], true);
+    if (num !== undefined && num !== op?.number) po.number = num;
+    if (g.ruolo !== undefined && op && String(g.ruolo).toUpperCase() !== ROLE_LABEL[op.role]) {
+      c.warnings.push(`${label}: il ruolo non si può cambiare (resta ${ROLE_LABEL[op.role]}).`);
+    }
+    for (const k of STAT_KEYS) {
+      const v = c.num(`${label}, ${STAT_LABEL[k]}`, g[STAT_LABEL[k]], LIMITS.stat[0], LIMITS.stat[1], true);
+      if (v === undefined) continue;
+      if (op && v === toFile(op.stats[k])) continue;
+      (po.stats ??= {})[k] = v / STAT_SCALE;
+    }
+    const look = readLook(c, `${label}, aspetto`, g.aspetto, op?.look);
+    if (look) po.look = look;
+    list.push(Object.keys(po).length ? po : null);
+  });
+  return list;
+}
+
 /** Legge una squadra e tiene solo ciò che è diverso dall'originale. */
 function readTeam(c: Checker, where: string, o: Obj, orig: TeamSnap, allowPlayers: boolean): TeamOv {
   c.unknown(where, o, TEAM_KEYS);
@@ -606,38 +645,16 @@ function readTeam(c: Checker, where: string, o: Obj, orig: TeamSnap, allowPlayer
     if (!allowPlayers || !orig.players) c.warnings.push(`${where}: i giocatori di questa squadra cambiano ogni stagione, "giocatori" usato solo per posizione.`);
     if (!Array.isArray(o.giocatori)) c.errors.push(`${where}, giocatori: deve essere una lista [ ... ].`);
     else {
-      const max = orig.players?.length ?? 5;
-      if (o.giocatori.length > max) c.warnings.push(`${where}: ci sono ${o.giocatori.length} giocatori, la rosa ne ha ${max}: gli altri sono ignorati.`);
-      const list: (PlayerOv | null)[] = [];
-      o.giocatori.slice(0, max).forEach((g, i) => {
-        const pw = `${where}, giocatore ${i + 1}`;
-        if (!isObj(g)) {
-          if (g !== null) c.errors.push(`${pw}: deve essere un gruppo { "nome": ..., ... }.`);
-          list.push(null);
-          return;
-        }
-        const op = orig.players?.[i];
-        const label = `${pw} (${typeof g.nome === 'string' ? g.nome : op?.name ?? '?'})`;
-        c.unknown(label, g, PLAYER_KEYS);
-        const po: PlayerOv = {};
-        const n = c.str(`${label}, nome`, g.nome, LIMITS.playerName);
-        if (n !== undefined && n !== op?.name) po.name = n;
-        const num = c.num(`${label}, numero`, g.numero, LIMITS.number[0], LIMITS.number[1], true);
-        if (num !== undefined && num !== op?.number) po.number = num;
-        if (g.ruolo !== undefined && op && String(g.ruolo).toUpperCase() !== ROLE_LABEL[op.role]) {
-          c.warnings.push(`${label}: il ruolo non si può cambiare (resta ${ROLE_LABEL[op.role]}).`);
-        }
-        for (const k of STAT_KEYS) {
-          const v = c.num(`${label}, ${STAT_LABEL[k]}`, g[STAT_LABEL[k]], LIMITS.stat[0], LIMITS.stat[1], true);
-          if (v === undefined) continue;
-          if (op && v === toFile(op.stats[k])) continue;
-          (po.stats ??= {})[k] = v / STAT_SCALE;
-        }
-        const look = readLook(c, `${label}, aspetto`, g.aspetto, op?.look);
-        if (look) po.look = look;
-        list.push(Object.keys(po).length ? po : null);
-      });
+      const list = readPlayers(c, where, 'giocatore', o.giocatori, orig.players, 5);
       if (list.some((x) => x)) ov.players = list;
+    }
+  }
+  if (o.giocatori11 !== undefined) {
+    if (!allowPlayers || !orig.extra) c.warnings.push(`${where}: "giocatori11" vale solo per le squadre della lista "squadre", ignorato.`);
+    else if (!Array.isArray(o.giocatori11)) c.errors.push(`${where}, giocatori11: deve essere una lista [ ... ].`);
+    else {
+      const list = readPlayers(c, where, 'giocatori11, posto', o.giocatori11, orig.extra, 6);
+      if (list.some((x) => x)) ov.extra = list;
     }
   }
   return ov;
@@ -648,7 +665,13 @@ export function parseCustomFile(text: string): ParseResult {
   const c = new Checker();
   const fail = (msg: string): ParseResult => ({ ok: false, errors: [msg], warnings: [] });
   if (text.length > MAX_FILE) return fail('Il file è troppo grande (massimo 1 MB).');
-  const src = text.replace(/^﻿/, '').trim();
+  let src = text.replace(/^﻿/, '').trim();
+  // copiato dalla chat di un'AI: righe ``` o due parole prima e dopo il file
+  if (!/^[{[]/.test(src) || src.endsWith('```')) {
+    const from = src.indexOf('{');
+    const to = src.lastIndexOf('}');
+    if (from >= 0 && to > from) src = src.slice(from, to + 1);
+  }
   if (!src) return fail('Il file è vuoto.');
   let data: unknown;
   try {
@@ -672,7 +695,7 @@ export function parseCustomFile(text: string): ParseResult {
   if (data.squadre === undefined && data.squadreManager === undefined && data.nazionali === undefined && data.leggenda === undefined) {
     return fail('Nel file non c\'è niente da cambiare: servono "squadre", "squadreManager", "nazionali" o "leggenda".');
   }
-  c.unknown('File', data, ['formato', 'versione', 'squadre', 'squadreManager', 'nazionali', 'leggenda']);
+  c.unknown('File', data, ['formato', 'versione', 'aggiungi', 'squadre', 'squadreManager', 'nazionali', 'leggenda']);
 
   const diff = emptyDiff();
   const seenTeam = new Set<string>();
@@ -763,13 +786,15 @@ export function parseCustomFile(text: string): ParseResult {
     }
   }
 
+  const add = data.aggiungi !== undefined ? c.yesNo('"aggiungi"', data.aggiungi) : false;
   if (c.errors.length) return { ok: false, errors: c.errors, warnings: c.warnings };
-  const players = Object.values(diff.teams).reduce((a, t) => a + (t.players?.filter((x) => x).length ?? 0), 0);
+  const players = Object.values(diff.teams).reduce((a, t) => a + countPlayers(t), 0);
   return {
     ok: true,
     errors: [],
     warnings: c.warnings,
     diff,
+    add,
     summary: {
       teams: Object.keys(diff.teams).length,
       players,
@@ -809,6 +834,28 @@ export function sanitizeDiff(raw: unknown): CustomDiff | null {
   const okRgb = (v: unknown) => Number.isInteger(v) && okNum(v, 0, 0xffffff);
   const okInt = (v: unknown, hi: number) => Number.isInteger(v) && okNum(v, 0, hi);
   const patterns = Object.keys(PATTERN_LABEL);
+  const okPlayer = (p: unknown): PlayerOv | null => {
+    if (!isObj(p)) return null;
+    const po: PlayerOv = {};
+    if (okStr(p.name, LIMITS.playerName)) po.name = p.name as string;
+    if (okNum(p.number, 1, 99)) po.number = p.number as number;
+    if (isObj(p.stats)) {
+      for (const k of STAT_KEYS) {
+        if (okNum(p.stats[k], LIMITS.stat[0] / STAT_SCALE, LIMITS.stat[1] / STAT_SCALE)) (po.stats ??= {})[k] = p.stats[k] as number;
+      }
+    }
+    if (isObj(p.look)) {
+      const l = p.look;
+      const lo: LookOv = {};
+      if (okRgb(l.skinRgb)) lo.skinRgb = l.skinRgb as number;
+      if (okRgb(l.hairRgb)) lo.hairRgb = l.hairRgb as number;
+      if (okInt(l.hairStyle, HAIR_STYLES.length - 1)) lo.hairStyle = l.hairStyle as number;
+      if (okInt(l.beard, BEARDS.length - 1)) lo.beard = l.beard as number;
+      if (okRgb(l.boots)) lo.boots = l.boots as number;
+      if (Object.keys(lo).length) po.look = lo;
+    }
+    return Object.keys(po).length ? po : null;
+  };
   if (isObj(raw.teams)) {
     for (const [id, t] of Object.entries(raw.teams)) {
       if (!isObj(t) || (!ORIG_TEAMS.has(id) && !SEED_IDS.has(id))) continue;
@@ -823,29 +870,9 @@ export function sanitizeDiff(raw: unknown): CustomDiff | null {
         }
       }
       if (Array.isArray(t.players)) {
-        ov.players = t.players.slice(0, 11).map((p) => {
-          if (!isObj(p)) return null;
-          const po: PlayerOv = {};
-          if (okStr(p.name, LIMITS.playerName)) po.name = p.name as string;
-          if (okNum(p.number, 1, 99)) po.number = p.number as number;
-          if (isObj(p.stats)) {
-            for (const k of STAT_KEYS) {
-              if (okNum(p.stats[k], LIMITS.stat[0] / STAT_SCALE, LIMITS.stat[1] / STAT_SCALE)) (po.stats ??= {})[k] = p.stats[k] as number;
-            }
-          }
-          if (isObj(p.look)) {
-            const l = p.look;
-            const lo: LookOv = {};
-            if (okRgb(l.skinRgb)) lo.skinRgb = l.skinRgb as number;
-            if (okRgb(l.hairRgb)) lo.hairRgb = l.hairRgb as number;
-            if (okInt(l.hairStyle, HAIR_STYLES.length - 1)) lo.hairStyle = l.hairStyle as number;
-            if (okInt(l.beard, BEARDS.length - 1)) lo.beard = l.beard as number;
-            if (okRgb(l.boots)) lo.boots = l.boots as number;
-            if (Object.keys(lo).length) po.look = lo;
-          }
-          return Object.keys(po).length ? po : null;
-        });
+        ov.players = t.players.slice(0, 5).map(okPlayer);
       }
+      if (Array.isArray(t.extra)) ov.extra = t.extra.slice(0, 6).map(okPlayer);
       d.teams[id] = ov;
     }
   }
@@ -921,10 +948,57 @@ export function loadCustom(): StoredCustom | null {
   return current;
 }
 
+const countPlayers = (t: TeamOv) => [...(t.players ?? []), ...(t.extra ?? [])].filter((x) => x).length;
+
+function summaryOf(d: CustomDiff) {
+  return {
+    teams: Object.keys(d.teams).length,
+    players: Object.values(d.teams).reduce((a, t) => a + countPlayers(t), 0),
+    leggenda: Object.keys(d.lgPlayers).length + Object.keys(d.lgTeams).length,
+  };
+}
+
+/** Somma due personalizzazioni: vince `b`, quello che `b` non tocca resta come in `a`. */
+function mergeDiff(a: CustomDiff, b: CustomDiff): CustomDiff {
+  const list = (x: TeamOv['players'], y: TeamOv['players']) => {
+    if (!x || !y) return y ?? x;
+    return Array.from({ length: Math.max(x.length, y.length) }, (_, i) => {
+      const p = x[i];
+      const q = y[i];
+      if (!p || !q) return q ?? p ?? null;
+      return { ...p, ...q, ...(p.stats || q.stats ? { stats: { ...p.stats, ...q.stats } } : {}), ...(p.look || q.look ? { look: { ...p.look, ...q.look } } : {}) };
+    });
+  };
+  const teams = { ...a.teams };
+  for (const [id, t] of Object.entries(b.teams)) {
+    const o = teams[id];
+    if (!o) {
+      teams[id] = t;
+      continue;
+    }
+    const m: TeamOv = { ...o, ...t };
+    if (o.colors || t.colors) m.colors = { ...o.colors, ...t.colors };
+    const players = list(o.players, t.players);
+    const extra = list(o.extra, t.extra);
+    if (players) m.players = players;
+    if (extra) m.extra = extra;
+    teams[id] = m;
+  }
+  const lgPlayers = { ...a.lgPlayers };
+  for (const [id, p] of Object.entries(b.lgPlayers)) lgPlayers[id] = { ...lgPlayers[id], ...p, ...(lgPlayers[id]?.stats || p.stats ? { stats: { ...lgPlayers[id]?.stats, ...p.stats } } : {}) };
+  const lgTeams = { ...a.lgTeams };
+  for (const [id, t] of Object.entries(b.lgTeams)) lgTeams[id] = { ...lgTeams[id], ...t };
+  return { teams, lgPlayers, lgTeams };
+}
+
 /** Importa: controlla, salva e applica. Se il file è sbagliato non cambia niente. */
 export function importCustom(text: string, fileName = 'personalizzazione.json'): ParseResult {
   const res = parseCustomFile(text);
   if (!res.ok || !res.diff) return res;
+  if (res.add && currentDiff()) {
+    res.diff = mergeDiff(currentDiff()!, res.diff);
+    res.summary = summaryOf(res.diff);
+  }
   const stored: StoredCustom = {
     v: 1,
     fileName: cleanText(fileName).slice(0, 60) || 'personalizzazione.json',
@@ -951,7 +1025,10 @@ export function importCustom(text: string, fileName = 'personalizzazione.json'):
 /** La squadra `id` com'è adesso (personalizzazioni comprese), nel formato del file. */
 export function exportTeam(id: string): object | undefined {
   const all = exportTemplate() as { squadre: { id: string }[] };
-  return all.squadre.find((t) => t.id === id);
+  const t = all.squadre.find((x) => x.id === id) as { giocatori11?: unknown } | undefined;
+  // i sei in più viaggiano nel codice squadra solo se sono stati cambiati: il QR resta leggibile
+  if (t && !currentDiff()?.teams[id]?.extra?.some((x) => x)) delete t.giocatori11;
+  return t;
 }
 
 /**
@@ -963,13 +1040,12 @@ export function importTeamPatch(team: object, label: string): ParseResult {
   if (!res.ok || !res.diff) return res;
   const base = currentDiff() ?? emptyDiff();
   const merged: CustomDiff = { ...base, teams: { ...base.teams, ...res.diff.teams } };
-  const prev = current?.summary ?? { teams: 0, players: 0, leggenda: 0 };
   const stored: StoredCustom = {
     v: 1,
     fileName: cleanText(label).slice(0, 60) || 'codice squadra',
     at: new Date().toISOString(),
     diff: merged,
-    summary: { teams: Object.keys(merged.teams).length, players: prev.players + (res.summary?.players ?? 0), leggenda: prev.leggenda },
+    summary: summaryOf(merged),
     warnings: res.warnings.length,
   };
   try {
