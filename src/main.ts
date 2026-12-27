@@ -29,6 +29,7 @@ import { SlalomScene } from './scenes/SlalomScene';
 import { CupScene } from './scenes/CupScene';
 import { loadCustom } from './data/custom';
 import { readSharedLink } from './ui/codiceSquadra';
+import { setupSharpness } from './ui/nitidezza';
 import { sfx } from './audio/sfx';
 import { commentary } from './audio/commentary';
 
@@ -65,6 +66,8 @@ const game = new Phaser.Game({
   fps: { target: 60, min: 30 },
   scene: [BootScene, MatchScene, HudScene, TitleScene, SetupScene, ResultScene, TournamentScene, new CupScene('coppa'), new CupScene('mondiale'), MissionsScene, SurvivalScene, DuelloScene, WorldTourScene, StradaScene, PortiereScene, CareerScene, StoryScene, ConquistaScene, ManagerScene, PenaltyScene, AlbumScene, ClubScene, TrainingScene, LeggendaScene, EpicMatchScene, ExtraScene, SlalomScene, SettingsScene],
 });
+
+setupSharpness(game);
 
 let resizeT: number | undefined;
 window.addEventListener('resize', () => {

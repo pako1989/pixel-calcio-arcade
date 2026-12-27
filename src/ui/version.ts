@@ -11,6 +11,13 @@ export interface VersionEntry {
 
 export const CHANGELOG: VersionEntry[] = [
   {
+    version: 'v0.10.2',
+    items: [
+      'SCRITTE NITIDE: menu, tabellone e dialoghi usano tutti i punti dello schermo, anche accenti e testi piccoli',
+      'Se il telefono rallenta, il gioco torna da solo alla grafica più leggera',
+    ],
+  },
+  {
     version: 'v0.10.1',
     items: [
       'SALVATAGGIO: dal menu scarichi o condividi una copia di tutti i tuoi progressi',

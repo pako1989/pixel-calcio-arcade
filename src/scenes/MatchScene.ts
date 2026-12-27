@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { textResolution } from '../ui/nitidezza';
 import { MatchSim } from '../sim/match';
 import type { Player } from '../sim/entities';
 import type { SimEvent } from '../sim/entities';
@@ -225,7 +226,7 @@ export class MatchScene extends Phaser.Scene {
     const W = this.scale.width;
     const H = this.scale.height;
     this.add.rectangle(0, 0, W, H, 0x14111f).setOrigin(0).setScrollFactor(0);
-    this.add.text(W / 2, H / 2, 'PREPARO LO STADIO 3D...', { fontFamily: '"Press Start 2P", monospace', fontSize: '10px', color: '#ffd23f' }).setOrigin(0.5).setScrollFactor(0);
+    this.add.text(W / 2, H / 2, 'PREPARO LO STADIO 3D...', { fontFamily: '"Press Start 2P", monospace', resolution: textResolution(), fontSize: '10px', color: '#ffd23f' }).setOrigin(0.5).setScrollFactor(0);
     const me = this.origLaunch;
     void load3D().then((ok) => {
       // intanto si può essere usciti o aver avviato altro
@@ -1001,16 +1002,16 @@ export class MatchScene extends Phaser.Scene {
     const recBg = this.add.graphics();
     recBg.fillStyle(0x14111f, 0.92).fillRect(14, 38, 102, 18);
     recBg.lineStyle(1, 0xff4a4a, 0.85).strokeRect(14, 38, 102, 18);
-    const label = this.add.text(20, 47, '● REPLAY', { fontFamily: '"Press Start 2P", monospace', fontSize: '9px', color: '#ff4a4a' }).setOrigin(0, 0.5);
+    const label = this.add.text(20, 47, '● REPLAY', { fontFamily: '"Press Start 2P", monospace', resolution: textResolution(), fontSize: '9px', color: '#ff4a4a' }).setOrigin(0, 0.5);
     const speedBadge = this.add
-      .text(122, 47, 'MOVIOLA 0.8x', { fontFamily: '"Press Start 2P", monospace', fontSize: '7px', color: '#3fd0ff', backgroundColor: '#14111fdd', padding: { x: 5, y: 4 } })
+      .text(122, 47, 'MOVIOLA 0.8x', { fontFamily: '"Press Start 2P", monospace', resolution: textResolution(), fontSize: '7px', color: '#3fd0ff', backgroundColor: '#14111fdd', padding: { x: 5, y: 4 } })
       .setOrigin(0, 0.5);
     this.tweens.add({ targets: label, alpha: 0.25, duration: 420, yoyo: true, repeat: -1 });
     layer.add([bars, recBg, label, speedBadge]);
 
     if (meta?.tag) {
       const tagBadge = this.add
-        .text(W - 16, 47, meta.tag, { fontFamily: '"Press Start 2P", monospace', fontSize: '8px', color: '#ffd23f', backgroundColor: '#14111fee', padding: { x: 6, y: 4 } })
+        .text(W - 16, 47, meta.tag, { fontFamily: '"Press Start 2P", monospace', resolution: textResolution(), fontSize: '8px', color: '#ffd23f', backgroundColor: '#14111fee', padding: { x: 6, y: 4 } })
         .setOrigin(1, 0.5);
       layer.add(tagBadge);
     }
@@ -1023,11 +1024,11 @@ export class MatchScene extends Phaser.Scene {
       bg.fillStyle(0x14111f, 0.94).fillRect(14, H - 30, 270, 22);
       bg.fillStyle(meta.color, 1).fillRect(14, H - 30, 6, 22);
       bg.lineStyle(1, 0x2e3250, 1).strokeRect(14, H - 30, 270, 22);
-      const tTeam = this.add.text(26, H - 23, `${meta.teamName.toUpperCase()}  ${meta.scoreText}`, { fontFamily: '"Press Start 2P", monospace', fontSize: '6px', color: colHex }).setOrigin(0, 0.5);
-      const tScorer = this.add.text(26, H - 14, `${meta.scorer.toUpperCase()}  ${meta.minute}`, { fontFamily: '"Press Start 2P", monospace', fontSize: '7px', color: '#ffffff' }).setOrigin(0, 0.5);
+      const tTeam = this.add.text(26, H - 23, `${meta.teamName.toUpperCase()}  ${meta.scoreText}`, { fontFamily: '"Press Start 2P", monospace', resolution: textResolution(), fontSize: '6px', color: colHex }).setOrigin(0, 0.5);
+      const tScorer = this.add.text(26, H - 14, `${meta.scorer.toUpperCase()}  ${meta.minute}`, { fontFamily: '"Press Start 2P", monospace', resolution: textResolution(), fontSize: '7px', color: '#ffffff' }).setOrigin(0, 0.5);
       goalBanner.add([bg, tTeam, tScorer]);
     }
-    const hint = this.add.text(W - 14, H - 17, 'tocca per saltare', { fontFamily: '"Press Start 2P", monospace', fontSize: '6px', color: '#8a8fb0' }).setOrigin(1, 0.5);
+    const hint = this.add.text(W - 14, H - 17, 'tocca per saltare', { fontFamily: '"Press Start 2P", monospace', resolution: textResolution(), fontSize: '6px', color: '#8a8fb0' }).setOrigin(1, 0.5);
     layer.add([goalBanner, hint]);
 
     const cam = this.cameras.main;

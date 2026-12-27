@@ -62,6 +62,7 @@ Tecnologie: [Phaser 3](https://phaser.io), [three.js](https://threejs.org) per l
 - `src/sim/` – simulazione della partita **senza grafica**: fisica, regole, IA della CPU. Si può usare anche per simulare partite (carriera, manageriale).
 - `src/data/` – squadre e campi.
 - `src/gfx/` – sprite pixel art e campi disegnati in codice.
+- `src/ui/nitidezza.ts` – il canvas si disegna a 2-3 volte la misura del gioco, così le scritte piccole restano nitide.
 - `src/gfx3d/` – vista 3D della partita con three.js: stadi, calciatori animati, telecamere, meteo.
 - `src/scenes/` – menu, scelta squadre, partita, HUD con comandi touch, risultato.
 - `src/modes/` – logica delle modalità senza grafica: torneo, missioni, storia "Diventa un mito" (testi dei dialoghi in `career.ts`). Più avanti: il manageriale collegato.
