@@ -1,4 +1,4 @@
-import{T as Ss,h as Fe,m as ye,s as wt,R as Yn,C as _r,G as Vi,l as th,a as eh,D as ou,S as nh,b as lu,d as wi,c as cu,e as xl}from"./game-DsNHAFST.js";/**
+import{T as Ss,h as Fe,m as ye,s as wt,R as Yn,C as _r,G as Vi,l as th,a as eh,D as ou,S as nh,b as lu,d as wi,c as cu,e as xl}from"./game-B8I-ZOiR.js";/**
  * @license
  * Copyright 2010-2026 Three.js Authors
  * SPDX-License-Identifier: MIT
