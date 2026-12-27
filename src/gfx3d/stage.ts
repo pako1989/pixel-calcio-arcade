@@ -10,6 +10,9 @@ import { Player3D, outlineMat, TALL } from './player3d';
 import { Fx3D, Net3D, Weather3D } from './fx3d';
 import { camView, damp, Shake, type CamMode, type CamView } from './camera3d';
 import { disposeTree, Geo, pixelTex } from './geo';
+import { REAL_KIT } from './real/player';
+import { realSky, type RealSky } from './real/light';
+import { ballMaps, softDisc } from './real/scenery';
 
 const BALL_R = 3.7;
 const SP_COLORS: Record<string, number> = { fulmine: 0xffe03a, cometa: 0xff8a3a, gemello: 0xb06aff, arcobaleno: 0xff5aa8, combo: 0xffffff };
@@ -29,13 +32,23 @@ function sharedRenderer() {
 }
 
 /** Livelli di qualità: si scende da soli se il telefono non regge. */
-const QUALITY = [
+const QUALITY: { px: number; shadow: number; outline: boolean; crowd?: number }[] = [
   { px: 780, shadow: 1024, outline: true },
   { px: 620, shadow: 1024, outline: true },
   { px: 480, shadow: 512, outline: true },
   { px: 380, shadow: 0, outline: false },
 ];
-let quality = 0;
+/** Il 3D realistico parte più nitido, con ombre più fini. */
+const REAL_QUALITY: typeof QUALITY = [
+  { px: 1080, shadow: 2048, outline: false, crowd: 1 },
+  { px: 800, shadow: 2048, outline: false, crowd: 0.7 },
+  { px: 600, shadow: 1024, outline: false, crowd: 0.45 },
+  { px: 440, shadow: 1024, outline: false, crowd: 0.25 },
+  { px: 400, shadow: 0, outline: false, crowd: 0.15 },
+];
+const nav = typeof navigator === 'undefined' ? undefined : (navigator as Navigator & { deviceMemory?: number });
+/** Livello di partenza: i telefoni con poca memoria o pochi core cominciano già un gradino sotto. */
+const level = { arcade: 0, real: (nav?.deviceMemory ?? 8) <= 4 || (nav?.hardwareConcurrency ?? 8) <= 4 ? 1 : 0 };
 
 export interface StageFrame {
   dt: number;
@@ -72,7 +85,8 @@ export class Stage3D {
   private players: { p: Player; v: Player3D; prev: string; slid: boolean }[] = [];
   private outlineM = outlineMat();
   private ball: THREE.Mesh;
-  private ballMat: THREE.MeshLambertMaterial;
+  private ballMat: THREE.MeshLambertMaterial | THREE.MeshStandardMaterial;
+  private rsky?: RealSky;
   private ghost: THREE.Mesh;
   private blob: THREE.InstancedMesh;
   private sun: THREE.DirectionalLight;
@@ -107,7 +121,7 @@ export class Stage3D {
   private lost = false;
   private sized = '';
 
-  constructor(private sim: MatchSim, private cfg: MatchConfig, pitchCanvas: HTMLCanvasElement, private host: HTMLCanvasElement, private icon: (key: string) => HTMLCanvasElement) {
+  constructor(private sim: MatchSim, private cfg: MatchConfig, pitchCanvas: HTMLCanvasElement, private host: HTMLCanvasElement, private icon: (key: string) => HTMLCanvasElement, private real = false) {
     const { renderer, canvas } = sharedRenderer();
     this.renderer = renderer;
     this.canvas = canvas;
@@ -121,6 +135,7 @@ export class Stage3D {
     canvas.addEventListener('webglcontextlost', this.onLost);
     canvas.addEventListener('webglcontextrestored', this.onRestored);
 
+    this.tone();
     const sky = (this.sky = skyFor(cfg));
     const scene = this.scene;
     scene.background = new THREE.Color(sky.horizon);
@@ -140,37 +155,49 @@ export class Stage3D {
     scene.add(this.hemi, this.sun, this.sun.target);
 
     const th = THEMES[cfg.pitch.id];
-    this.world = buildWorld(cfg, pitchCanvas, sky);
+    if (real) {
+      const night = this.night;
+      this.relight();
+      this.sky = { ...sky, hemi: night ? 0.7 : 0.25 };
+      this.hemi.intensity = this.sky.hemi;
+      this.sun.intensity = sky.sunI * (night ? 1.9 : 1.55);
+      this.sun.shadow.normalBias = 0.25;
+      this.sun.shadow.bias = -0.0004;
+    }
+    this.world = buildWorld(cfg, pitchCanvas, sky, this.rsky && { renderer, dome: this.rsky.dome });
     scene.add(this.world.group);
     this.nets = ([0, 1] as const).map((s) => new Net3D(s, sim.W, sim.H, cfg.pitch.goalWidth, GOAL_DEPTH, CROSSBAR, th.post));
     for (const n of this.nets) scene.add(n.mesh);
-    this.fx = new Fx3D(cfg.pitch.id === 'neve' || cfg.weather === 'neve' ? 0xffffff : th.a);
+    this.fx = new Fx3D(cfg.pitch.id === 'neve' || cfg.weather === 'neve' ? 0xffffff : th.a, real);
     this.weather = new Weather3D(cfg);
     scene.add(this.fx.group, this.weather.group);
 
     for (const p of sim.players) {
-      const v = new Player3D(p.team === 0 ? cfg.home : cfg.away, p.def, this.outlineM);
+      const v = new Player3D(p.team === 0 ? cfg.home : cfg.away, p.def, this.outlineM, real ? REAL_KIT : undefined);
       scene.add(v.root);
       this.players.push({ p, v, prev: '', slid: false });
     }
 
-    this.ballMat = new THREE.MeshLambertMaterial({ map: ballTexture() });
-    this.ball = new THREE.Mesh(new THREE.IcosahedronGeometry(BALL_R, 2), this.ballMat);
+    if (real) {
+      const b = ballMaps();
+      this.ballMat = new THREE.MeshStandardMaterial({ map: b.map, bumpMap: b.bump, bumpScale: 1.2, roughness: 0.35 });
+    } else this.ballMat = new THREE.MeshLambertMaterial({ map: ballTexture() });
+    this.ball = new THREE.Mesh(real ? new THREE.SphereGeometry(BALL_R * 0.86, 32, 20) : new THREE.IcosahedronGeometry(BALL_R, 2), this.ballMat);
     this.ball.castShadow = true;
     const bo = new THREE.Mesh(new THREE.IcosahedronGeometry(BALL_R + 0.5, 1), new THREE.MeshBasicMaterial({ color: 0x1a1222, side: THREE.BackSide }));
-    this.ball.add(bo);
+    if (!real) this.ball.add(bo);
     this.ghost = new THREE.Mesh(this.ball.geometry, new THREE.MeshBasicMaterial({ color: 0xb06aff, transparent: true, opacity: 0.8 }));
     this.ghost.visible = false;
     scene.add(this.ball, this.ghost);
 
     // ombra tonda morbida sotto a tutti: dice dov'è la palla anche in aria
-    const disc = new THREE.CircleGeometry(1, 14).rotateX(-Math.PI / 2);
-    this.blob = new THREE.InstancedMesh(disc, new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.24, depthWrite: false }), sim.players.length + 1);
+    const disc = real ? new THREE.PlaneGeometry(2.6, 2.6).rotateX(-Math.PI / 2) : new THREE.CircleGeometry(1, 14).rotateX(-Math.PI / 2);
+    this.blob = new THREE.InstancedMesh(disc, new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: real ? 0.5 : 0.24, alphaMap: real ? softDisc() : null, depthWrite: false }), sim.players.length + 1);
     this.blob.frustumCulled = false;
     scene.add(this.blob);
 
     const ringM = (c: number, r0: number, r1: number, o = 0.95) => {
-      const m = new THREE.Mesh(new THREE.RingGeometry(r0, r1, 26).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: o, depthWrite: false, fog: false }));
+      const m = new THREE.Mesh(new THREE.RingGeometry(r0, r1, 26).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: o, depthWrite: false, fog: false, toneMapped: false }));
       m.position.y = 0.35;
       m.visible = false;
       m.renderOrder = 2;
@@ -183,7 +210,7 @@ export class Stage3D {
     this.volleyRing = ringM(0xffd23f, 5.2, 6.8);
     const arrowM = (c: number, k = 1) => {
       const g = new THREE.ConeGeometry(3.6 * k, 5.6 * k, 4).rotateX(Math.PI);
-      const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: c, fog: false }));
+      const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: c, fog: false, toneMapped: false }));
       const o = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: 0x1a1222, side: THREE.BackSide }));
       o.scale.setScalar(1.28);
       m.add(o);
@@ -194,7 +221,7 @@ export class Stage3D {
     this.arrow = arrowM(0xffd23f);
     this.arrow2 = arrowM(0x3fd0ff);
     this.hintArrow = arrowM(0xffffff, 0.75);
-    this.aimDots = new THREE.InstancedMesh(new THREE.SphereGeometry(1.5, 6, 5), new THREE.MeshBasicMaterial({ fog: false }), 40);
+    this.aimDots = new THREE.InstancedMesh(new THREE.SphereGeometry(1.5, 6, 5), new THREE.MeshBasicMaterial({ fog: false, toneMapped: false }), 40);
     this.aimDots.count = 0;
     this.aimDots.frustumCulled = false;
     scene.add(this.aimDots);
@@ -207,7 +234,7 @@ export class Stage3D {
         const z = sim.H / 2 - w / 2 + ((i + (j % 2 ? 0.5 : 0)) * w) / n + w / n / 2;
         g.box(team === 0 ? 10 : sim.W - 10, j * 6, z, 8, 5.5, w / n - 0.7, (i + j) % 3 ? 0xc4552e : 0xb04a28);
       }
-      const m = new THREE.Mesh(g.build(), new THREE.MeshLambertMaterial({ vertexColors: true }));
+      const m = new THREE.Mesh(g.build(), this.plain({ vertexColors: true }));
       m.visible = false;
       m.castShadow = true;
       scene.add(m);
@@ -226,12 +253,47 @@ export class Stage3D {
     this.sized = '';
   }
 
+  /** Materiale semplice per gli oggetti di gioco, adatto allo stile scelto. */
+  private plain(o: { vertexColors?: boolean; color?: number; map?: THREE.Texture; emissive?: number; emissiveIntensity?: number; transparent?: boolean; opacity?: number; flatShading?: boolean }) {
+    return this.real ? new THREE.MeshStandardMaterial({ roughness: 0.6, ...o }) : new THREE.MeshLambertMaterial(o);
+  }
+
+  private get night() {
+    return THEMES[this.cfg.pitch.id].night || !!this.cfg.night;
+  }
+
+  /** Cielo e luce d'ambiente del 3D realistico. */
+  private relight() {
+    const old = this.rsky;
+    const rs = (this.rsky = realSky(this.cfg, this.sky, this.night, 0x4a5a38, this.renderer));
+    this.scene.environment = rs.env;
+    this.scene.environmentIntensity = this.night ? 1.5 : 0.75;
+    if (!old) return;
+    old.dome.parent?.add(rs.dome);
+    old.dome.removeFromParent();
+    disposeTree(old.dome);
+    old.dispose();
+  }
+
+  private tone() {
+    this.renderer.toneMapping = this.real ? THREE.ACESFilmicToneMapping : THREE.NoToneMapping;
+    this.renderer.toneMappingExposure = 0.92;
+  }
+  private get steps() {
+    return this.real ? REAL_QUALITY : QUALITY;
+  }
+  private get quality() {
+    return level[this.real ? 'real' : 'arcade'];
+  }
+
   private onLost = (e: Event) => {
     e.preventDefault();
     this.lost = true;
   };
   private onRestored = () => {
     this.lost = false;
+    // cielo e luce d'ambiente vivono solo sulla scheda grafica: vanno rifatti
+    if (this.real) this.relight();
   };
 
   private buildHazards() {
@@ -248,7 +310,7 @@ export class Stage3D {
       this.bumpers.push({ x: b.x, y: b.y, m, k: 0 });
     }
     for (const gy of p.geysers ?? []) {
-      const rim = new THREE.Mesh(new THREE.TorusGeometry(gy.r, 3, 5, 14).rotateX(Math.PI / 2), new THREE.MeshLambertMaterial({ color: 0x3a2a30 }));
+      const rim = new THREE.Mesh(new THREE.TorusGeometry(gy.r, 3, 5, 14).rotateX(Math.PI / 2), this.plain({ color: 0x3a2a30 }));
       rim.position.set(gy.x, 0.5, gy.y);
       const m = new THREE.Mesh(new THREE.CylinderGeometry(gy.r * 0.9, gy.r * 0.8, 1, 14, 1, false).translate(0, 0.5, 0), new THREE.MeshBasicMaterial({ color: 0xff7a1a, transparent: true, opacity: 0.8, depthWrite: false }));
       m.position.set(gy.x, 0.2, gy.y);
@@ -260,14 +322,14 @@ export class Stage3D {
       const pos = g.attributes.position;
       for (let i = 0; i < pos.count; i++) if (pos.getY(i) > 0) pos.setZ(i, pos.getZ(i) * 0.35 + 6), pos.setY(i, 8 + Math.sin(pos.getX(i) * 0.05) * 3);
       g.computeVertexNormals();
-      this.wave = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ color: 0x6ac0f4, transparent: true, opacity: 0.82, flatShading: true }));
+      this.wave = new THREE.Mesh(g, this.plain({ color: 0x6ac0f4, transparent: true, opacity: 0.82, flatShading: true }));
       this.wave.visible = false;
       this.scene.add(this.wave);
     }
   }
 
   private applyQuality() {
-    const q = QUALITY[quality];
+    const q = this.steps[this.quality];
     this.sun.castShadow = q.shadow > 0;
     if (q.shadow && this.sun.shadow.mapSize.x !== q.shadow) {
       this.sun.shadow.mapSize.set(q.shadow, q.shadow);
@@ -275,6 +337,7 @@ export class Stage3D {
       this.sun.shadow.map = null;
     }
     for (const { v } of this.players) v.outline.visible = q.outline;
+    this.world.crowd(q.crowd ?? 1);
     this.sized = '';
     this.resize();
   }
@@ -286,7 +349,7 @@ export class Stage3D {
     const key = [r.left - pr.left, r.top - pr.top, r.width, r.height].map(Math.round).join();
     if (key === this.sized || !r.width) return;
     this.sized = key;
-    const ratio = Math.min(window.devicePixelRatio || 1, QUALITY[quality].px / r.height);
+    const ratio = Math.min(window.devicePixelRatio || 1, this.steps[this.quality].px / r.height);
     this.renderer.setPixelRatio(ratio);
     this.renderer.setSize(r.width, r.height);
     this.canvas.style.left = `${r.left - pr.left}px`;
@@ -308,8 +371,8 @@ export class Stage3D {
     if (s.t < 3) return;
     const fps = s.n / s.t;
     s.t = s.n = 0;
-    if (fps < 42 && quality < QUALITY.length - 1) {
-      quality++;
+    if (fps < 42 && this.quality < this.steps.length - 1) {
+      level[this.real ? 'real' : 'arcade']++;
       s.wait = 2;
       this.applyQuality();
     }
@@ -390,6 +453,8 @@ export class Stage3D {
     w.crowdTime.value = t;
     w.excite.value += (f.excite - w.excite.value) * damp(4, dt);
     w.boardTex.offset.x = (t * 0.018) % 1;
+    const ripple = (w.water?.material as THREE.MeshStandardMaterial | undefined)?.normalMap;
+    if (ripple) ripple.offset.set(t * 0.012, t * 0.021);
     if (w.water) w.water.position.y += Math.sin(t * 1.3) * 0.012;
     this.flash = Math.max(0, this.flash - dt * 4);
     this.hemi.intensity = this.sky.hemi + this.flash * 5;
@@ -398,6 +463,7 @@ export class Stage3D {
   }
 
   draw() {
+    this.tone();
     if (!this.lost) this.renderer.render(this.scene, this.camera);
   }
 
@@ -533,7 +599,11 @@ export class Stage3D {
     put(this.arrow2, sim.human2, TALL + 11 - bob);
     put(this.passRing, f.passTarget);
     put(this.hintArrow, f.hint, TALL + 9 - bob);
-    for (const a of [this.arrow, this.arrow2, this.hintArrow]) a.rotation.y = t * 2.4;
+    for (const a of [this.arrow, this.arrow2, this.hintArrow]) {
+      a.rotation.y = t * 2.4;
+      // a un passo dalla telecamera (esultanze) coprirebbe mezzo schermo
+      if (a.position.distanceTo(this.camera.position) < 62) a.visible = false;
+    }
     this.volleyRing.visible = on && !!f.volley;
     if (f.volley) {
       this.volleyRing.position.copy(this.ball.position);
@@ -586,7 +656,7 @@ export class Stage3D {
       let g = this.pus.get(pu.id);
       if (!g) {
         g = new THREE.Group();
-        const box = new THREE.Mesh(new THREE.BoxGeometry(13, 13, 13), new THREE.MeshLambertMaterial({ map: pixelTex(this.icon(`pu_${pu.kind}`)), color: 0xffffff, emissive: PU_COLORS[pu.kind], emissiveIntensity: 0.28 }));
+        const box = new THREE.Mesh(new THREE.BoxGeometry(13, 13, 13), this.plain({ map: pixelTex(this.icon(`pu_${pu.kind}`)), color: 0xffffff, emissive: PU_COLORS[pu.kind], emissiveIntensity: 0.28 }));
         box.castShadow = true;
         const halo = new THREE.Mesh(new THREE.RingGeometry(8, 11, 24).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: PU_COLORS[pu.kind], transparent: true, opacity: 0.7, depthWrite: false }));
         g.add(box, halo);
@@ -697,7 +767,8 @@ export class Stage3D {
     this.fadeProps(dt);
     // la luce (e la sua ombra) segue l'azione
     this.sun.target.position.set(c.tx, 0, c.tz);
-    this.sun.position.set(c.tx - 130, 300, c.tz + 110);
+    if (this.rsky) this.sun.position.copy(this.rsky.sun).multiplyScalar(350).add(this.sun.target.position);
+    else this.sun.position.set(c.tx - 130, 300, c.tz + 110);
     this.world.sky.position.set(this.camera.position.x, 0, this.camera.position.z);
   }
 
@@ -755,6 +826,7 @@ export class Stage3D {
     for (const { v } of this.players) v.dispose();
     this.sun.shadow.map?.dispose();
     disposeTree(this.scene);
+    this.rsky?.dispose();
     this.outlineM.dispose();
     this.canvas.remove();
   }

@@ -82,14 +82,14 @@ export class Penalty3D {
   /** Inquadratura del fotogramma prima: quando cambia si stacca, come in TV. */
   private shotCam = '';
 
-  constructor(cfg: MatchConfig, pitchCanvas: HTMLCanvasElement, host: HTMLCanvasElement, icon: (k: string) => HTMLCanvasElement) {
+  constructor(cfg: MatchConfig, pitchCanvas: HTMLCanvasElement, host: HTMLCanvasElement, icon: (k: string) => HTMLCanvasElement, real = false) {
     const five = (t: MatchConfig['home']) => ({ ...t, players: t.players.slice(0, 5) });
     const own: MatchConfig = {
       home: five(cfg.home), away: five(cfg.away), pitch: cfg.pitch, difficulty: cfg.difficulty,
       durationSec: 60, powerUps: false, goldenGoal: false, humanTeam: null, weather: cfg.weather, night: cfg.night, seed: 1,
     };
     this.sim = new MatchSim(own);
-    this.stage = new (stageClass()!)(this.sim, own, pitchCanvas, host, icon);
+    this.stage = new (stageClass()!)(this.sim, own, pitchCanvas, host, icon, real);
     this.gx = this.sim.W;
     this.cy = this.sim.H / 2;
     this.hw = cfg.pitch.goalWidth / 2;

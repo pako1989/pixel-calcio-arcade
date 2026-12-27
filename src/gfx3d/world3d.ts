@@ -5,6 +5,9 @@ import { mix, shade } from '../gfx/px';
 import { Rng } from '../sim/math';
 import { CROSSBAR, GOAL_DEPTH } from '../sim/match';
 import { Geo, pixelTex } from './geo';
+import { groundMat, paintPitch, SURFACE, waterNormal } from './real/ground';
+import { plantMeshes, ridge, type Range } from './real/plants';
+import { boardTexture, fans, flares, grainMat, seatMesh, type Spot } from './real/scenery';
 
 /** Che tipo di posto c'è attorno al campo. */
 type Env = 'stadio' | 'palazzetto' | 'neon' | 'neve' | 'montagna' | 'mare' | 'molo' | 'deserto' | 'luna' | 'vulcano' | 'campagna' | 'tetto' | 'citta' | 'sottopasso';
@@ -52,11 +55,22 @@ type SideId = 'n' | 's' | 'w' | 'e';
 
 /** Un lato del campo: coordinate comode (u lungo il lato, v verso l'esterno). */
 class Side {
-  readonly geo = new Geo();
-  readonly glow = new Geo();
-  readonly crowd: { x: number; y: number; z: number; ry: number }[] = [];
+  readonly geo: Geo;
+  readonly glow: Geo;
+  readonly crowd: Spot[] = [];
+  /** Seggiolini (solo 3D realistico). */
+  readonly seats: Spot[] = [];
+  seatColor = 0;
+  /** Riflettori accesi: alone di luce (solo 3D realistico). */
+  readonly flares: [number, number, number][] = [];
   readonly len: number;
-  constructor(readonly id: SideId, private W: number, private H: number) {
+  constructor(readonly id: SideId, private W: number, private H: number, readonly real = false) {
+    this.geo = new Geo(real);
+    this.glow = new Geo(real);
+    if (real) {
+      this.geo.plants = [];
+      this.geo.glass = new Geo();
+    }
     this.len = id === 'n' || id === 's' ? W : H;
   }
   at(u: number, v: number): [number, number] {
@@ -78,6 +92,10 @@ class Side {
   /** Verso cui guarda chi sta su questo lato (verso il campo). */
   get facing() {
     return { n: 0, s: Math.PI, w: Math.PI / 2, e: -Math.PI / 2 }[this.id];
+  }
+  seat(u: number, v: number, y: number) {
+    const [x, z] = this.at(u, v);
+    this.seats.push({ x, y, z, ry: this.facing });
   }
   person(u: number, v: number, y: number) {
     const [x, z] = this.at(u, v);
@@ -107,6 +125,8 @@ export interface World3D {
   crowdTime: { value: number };
   excite: { value: number };
   sky: THREE.Object3D;
+  /** Quanti tifosi disegnare (0..1): si riduce sui telefoni lenti. */
+  crowd(k: number): void;
   /** Superficie dell'acqua, se c'è. */
   water?: THREE.Mesh;
 }
@@ -139,6 +159,7 @@ function adTexture(): THREE.CanvasTexture {
 // ---------- pezzi di scenario ----------
 
 function pine(g: Geo, x: number, z: number, s: number, snow: boolean) {
+  if (g.plants) return void g.plants.push({ kind: 'abete', x, z, s, snow });
   g.cyl(x, 0, z, 2.4 * s, 2 * s, 8 * s, 5, 0x5a3c24);
   const c = snow ? 0x5a8a78 : 0x2f6f38;
   g.cyl(x, 6 * s, z, 12 * s, 5 * s, 13 * s, 6, c, snow ? 0xf4f8ff : shade(c, 1.15));
@@ -146,12 +167,14 @@ function pine(g: Geo, x: number, z: number, s: number, snow: boolean) {
   g.cyl(x, 26 * s, z, 6.5 * s, 0, 13 * s, 6, snow ? 0xf4f8ff : shade(c, 1.2));
 }
 function tree(g: Geo, x: number, z: number, s: number, c = 0x3f8f3a) {
+  if (g.plants) return void g.plants.push({ kind: 'albero', x, z, s });
   g.cyl(x, 0, z, 2.6 * s, 2 * s, 14 * s, 5, 0x6a4a2c);
   g.ball(x, 21 * s, z, 11 * s, c, 0.9);
   g.ball(x + 6 * s, 17 * s, z + 3 * s, 7 * s, shade(c, 0.9), 0.9);
 }
 function palm(g: Geo, x: number, z: number, s: number, rng: Rng) {
   const lean = rng.range(-0.25, 0.25);
+  if (g.plants) return void g.plants.push({ kind: 'palma', x, z, s });
   let px = x;
   for (let i = 0; i < 5; i++) {
     g.cyl(px, i * 9 * s, z, 2.4 * s, 1.8 * s, 9.5 * s, 5, i % 2 ? 0x8a6238 : 0x9a7044);
@@ -175,7 +198,8 @@ function building(g: Geo, glow: Geo, x: number, z: number, w: number, d: number,
   const lit = [0xffe08a, 0xffd060, 0xfff0c0];
   const win = (wx: number, wy: number, wz: number, ww: number, wd: number) => {
     const on = night && rng.next() < 0.55;
-    (on ? glow : g).box(wx, wy, wz, ww, 7, wd, on ? rng.pick(lit) : night ? 0x232a44 : 0x7fb4d8);
+    (on ? glow : g.glass ?? g).box(wx, wy, wz, ww, 7, wd, on ? rng.pick(lit) : g.glass ? 0x1c2630 : night ? 0x232a44 : 0x7fb4d8);
+    if (g.glass) g.box(wx, wy - 1, wz, ww + (wd > ww ? 1.2 : 1.6), 1, wd + (wd > ww ? 1.6 : 1.2), 0xb0a898);
   };
   for (let y = 8; y < h - 9; y += 15) {
     for (let u = -w / 2 + 8; u < w / 2 - 4; u += 13) win(x + u, y0 + y, z - d / 2, 6, 0.8), win(x + u, y0 + y, z + d / 2, 6, 0.8);
@@ -186,6 +210,7 @@ function tower(s: Side, u: number, v: number, night: boolean) {
   s.box(u, v, 0, 5, 120, 5, 0x5a6078);
   s.box(u, v - 2, 118, 40, 24, 4, 0x3a4058);
   for (let i = 0; i < 4; i++) for (let j = 0; j < 2; j++) s.box(u - 15 + i * 10, v - 5, 121 + j * 11, 7, 7, 1.5, night ? 0xfffbe0 : 0xd8dce8, undefined, night);
+  if (s.real && night) for (const d of [-12, 0, 12]) s.flares.push([s.at(u + d, v - 9)[0], 130, s.at(u + d, v - 9)[1]]);
 }
 /** Tribuna a gradoni con pubblico; `rows` file, `fill` = quanto è piena. */
 function stand(s: Side, v0: number, rows: number, fill: number, rng: Rng, c: { step: number; seat: number; roof?: number }, from = -40, to = s.len + 40) {
@@ -195,8 +220,10 @@ function stand(s: Side, v0: number, rows: number, fill: number, rng: Rng, c: { s
   for (let r = 0; r < rows; r++) {
     const v = v0 + 5 + r * 10;
     const h = 7 + r * 7;
-    s.box(mid, v, 0, w, h, 10, r % 2 ? c.step : shade(c.step, 1.08), shade(c.seat, r % 2 ? 0.92 : 1));
+    s.box(mid, v, 0, w, h, 10, r % 2 ? c.step : shade(c.step, 1.08), s.real ? undefined : shade(c.seat, r % 2 ? 0.92 : 1));
+    s.seatColor = c.seat;
     for (let u = from + 5; u < to - 3; u += 8.4) {
+      if (s.real) s.seat(u, v, h);
       if (rng.next() < fill) s.person(u + rng.range(-1, 1), v + rng.range(-1, 1), h);
     }
   }
@@ -261,7 +288,7 @@ function dress(env: Env, id: PitchId, s: Side, night: boolean, rng: Rng, crowdK:
         const [x, z] = spot(rng.range(-80, L + 80), rng.range(75, 210));
         pine(g, x, z, rng.range(0.8, 1.6), snow);
       }
-      for (let i = 0; i < 6; i++) {
+      if (!s.real) for (let i = 0; i < 6; i++) {
         const [x, z] = spot(-250 + i * ((L + 500) / 5), rng.range(520, 640));
         const h = rng.range(190, 330), r = rng.range(170, 230);
         const c = snow ? 0x9ab0c8 : 0x6a8a78;
@@ -318,7 +345,7 @@ function dress(env: Env, id: PitchId, s: Side, night: boolean, rng: Rng, crowdK:
     }
     case 'deserto': {
       people(s, longSide ? 18 : 6, 34, rng);
-      for (let i = 0; i < 9; i++) {
+      if (!s.real) for (let i = 0; i < 9; i++) {
         const [x, z] = spot(rng.range(-250, L + 250), rng.range(230, 560));
         const r = rng.range(90, 190);
         g.cyl(x, -14, z, r, r * 0.25, rng.range(30, 62), 9, 0xd8ae6a, 0xeccb88);
@@ -344,7 +371,7 @@ function dress(env: Env, id: PitchId, s: Side, night: boolean, rng: Rng, crowdK:
         const r = rng.range(10, 40);
         g.cyl(x, -1, z, r * 1.3, r, r * 0.3, 10, 0x8f93a0, 0x5a5e6a);
       }
-      for (let i = 0; i < 5; i++) {
+      if (!s.real) for (let i = 0; i < 5; i++) {
         const [x, z] = spot(rng.range(-300, L + 300), rng.range(430, 620));
         g.cyl(x, -10, z, 150, 30, rng.range(50, 120), 7, 0x7a7e8a, 0x8a8e9a);
       }
@@ -376,7 +403,7 @@ function dress(env: Env, id: PitchId, s: Side, night: boolean, rng: Rng, crowdK:
         const [x, z] = spot(L / 2, 560);
         g.cyl(x, -10, z, 330, 80, 260, 10, 0x2e2026, 0x2e2026);
         s.glow.cyl(x, 246, z, 72, 72, 6, 10, 0xff7a1a);
-        for (const a of [1.2, 1.7, 2.1]) for (let k = 0; k < 7; k++) {
+        if (!s.real) for (const a of [1.2, 1.7, 2.1]) for (let k = 0; k < 7; k++) {
           const r = 82 + k * 32;
           s.glow.box(x + Math.cos(a) * r, 236 - k * 33, z + Math.sin(a) * r, 13 + k * 2, 24, 13, k % 2 ? 0xff8a2a : 0xff5a1a);
         }
@@ -475,7 +502,7 @@ export function blockGeo(g: Geo, b: Block) {
   switch (b.kind) {
     case 'auto':
       g.box(x, 3, z, b.w, 9, b.h, c);
-      g.box(x - 2, 12, z, b.w * 0.58, 8, b.h * 0.86, 0x9ad0ff, { tw: 0.75, td: 0.85, top: c });
+      g.box(x - 2, 12, z, b.w * 0.58, 8, b.h * 0.86, g.smooth ? 0x1a242e : 0x9ad0ff, { tw: 0.75, td: 0.85, top: c });
       for (const sx of [-1, 1]) for (const sz of [-1, 1]) g.box(x + sx * b.w * 0.3, 0, z + sz * (b.h / 2 - 1.5), 9, 8, 4, 0x1a1a24);
       for (const sz of [-1, 1]) g.box(x + b.w / 2, 6, z + sz * b.h * 0.32, 1, 3, 5, 0xfff3a0), g.box(x - b.w / 2, 6, z + sz * b.h * 0.32, 1, 3, 5, 0xe8303a);
       break;
@@ -614,7 +641,18 @@ function makeSky(sky: Sky, id: PitchId, rng: Rng, night: boolean): THREE.Group {
   return grp;
 }
 
-export function buildWorld(cfg: MatchConfig, pitchCanvas: HTMLCanvasElement, sky: Sky): World3D {
+/** Terreno attorno al campo e rilievi all'orizzonte (3D realistico). */
+const AROUND: Partial<Record<Env, 'erba' | 'sabbia' | 'neve' | 'roccia'>> = { neve: 'neve', montagna: 'erba', campagna: 'erba', mare: 'sabbia', deserto: 'sabbia', luna: 'sabbia', vulcano: 'roccia' };
+const RIDGE: Partial<Record<Env, Range>> = { neve: 'neve', montagna: 'monti', campagna: 'colline', luna: 'luna', vulcano: 'lava', deserto: 'dune' };
+
+function waterMat(night: boolean) {
+  const n = waterNormal();
+  n.repeat.set(38, 38);
+  return new THREE.MeshStandardMaterial({ color: night ? 0x0a2236 : 0x14506a, roughness: 0.14, normalMap: n, normalScale: new THREE.Vector2(0.55, 0.55) });
+}
+
+/** `real` = disegnatore da usare per il 3D realistico; se manca, stile arcade. */
+export function buildWorld(cfg: MatchConfig, pitchCanvas: HTMLCanvasElement, sky: Sky, real?: { renderer: THREE.WebGLRenderer; dome: THREE.Mesh }): World3D {
   const p = cfg.pitch;
   const th = THEMES[p.id];
   const W = p.width, H = p.height;
@@ -622,7 +660,7 @@ export function buildWorld(cfg: MatchConfig, pitchCanvas: HTMLCanvasElement, sky
   const env = ENV[p.id];
   const rng = new Rng(4321);
   const group = new THREE.Group();
-  const lambert = () => new THREE.MeshLambertMaterial({ vertexColors: true });
+  const lambert = () => (real ? grainMat() : new THREE.MeshLambertMaterial({ vertexColors: true }));
   const basic = () => new THREE.MeshBasicMaterial({ vertexColors: true });
 
   // terreno: dintorni, bordo campo, campo (la stessa pixel art della vista dall'alto)
@@ -630,13 +668,13 @@ export function buildWorld(cfg: MatchConfig, pitchCanvas: HTMLCanvasElement, sky
   let water: THREE.Mesh | undefined;
   if (env === 'molo' || env === 'mare') {
     const g = new THREE.PlaneGeometry(3400, 3400, 30, 30).rotateX(-Math.PI / 2);
-    water = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ color: night ? 0x1a4a80 : 0x2a86c8, flatShading: true }));
+    water = new THREE.Mesh(g, real ? waterMat(night) : new THREE.MeshLambertMaterial({ color: night ? 0x1a4a80 : 0x2a86c8, flatShading: true }));
     water.position.set(W / 2, env === 'molo' ? -14 : -5, H / 2);
     group.add(water);
   }
   if (env !== 'molo' && env !== 'tetto') {
     const far = env === 'mare' ? { x: W + 900, z: H + 520, cz: H / 2 + 170 } : { x: 3400, z: 3400, cz: H / 2 };
-    const m = new THREE.Mesh(new THREE.PlaneGeometry(far.x, far.z).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({ color: around }));
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(far.x, far.z).rotateX(-Math.PI / 2), real ? groundMat(AROUND[env] ?? 'asfalto', { color: env === 'campagna' ? 0x4a6230 : env === 'montagna' ? 0x486630 : shade(around, 0.8) }, cfg.weather) : new THREE.MeshLambertMaterial({ color: around }));
     m.position.set(W / 2, -0.8, far.cz);
     m.receiveShadow = true;
     group.add(m);
@@ -644,40 +682,43 @@ export function buildWorld(cfg: MatchConfig, pitchCanvas: HTMLCanvasElement, sky
   const apG = new Geo();
   apG.box(W / 2, -6, H / 2, W + 110, 5.6, H + 100, th.apron);
   if (env === 'tetto') apG.box(W / 2, -260, H / 2, W + 110, 254, H + 100, 0x3a4258);
-  const ap = new THREE.Mesh(apG.build(), lambert());
+  const ap = new THREE.Mesh(apG.build(), real ? groundMat(SURFACE[p.id], { color: SURFACE[p.id] === 'erba' ? mix(shade(th.apron, 0.7), 0x3c5822, 0.5) : shade(th.apron, 0.85) }, cfg.weather) : lambert());
   ap.receiveShadow = true;
   group.add(ap);
-  const crop = document.createElement('canvas');
-  crop.width = W;
-  crop.height = H;
-  const off = (pitchCanvas.width - W) / 2;
-  crop.getContext('2d')!.drawImage(pitchCanvas, -off, -off);
-  const ptex = pixelTex(crop);
-  ptex.anisotropy = 8;
-  const field = new THREE.Mesh(new THREE.PlaneGeometry(W, H).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({ map: ptex }));
+  const flat = () => {
+    const crop = document.createElement('canvas');
+    crop.width = W;
+    crop.height = H;
+    const off = (pitchCanvas.width - W) / 2;
+    crop.getContext('2d')!.drawImage(pitchCanvas, -off, -off);
+    const t = pixelTex(crop);
+    t.anisotropy = 8;
+    return new THREE.MeshLambertMaterial({ map: t });
+  };
+  const field = new THREE.Mesh(new THREE.PlaneGeometry(W, H).rotateX(-Math.PI / 2), real ? groundMat(SURFACE[p.id], { map: paintPitch(p, real.renderer), rough: p.id === 'palazzetto' ? 0.28 : p.id === 'flipper' ? 0.2 : undefined }, cfg.weather) : flat());
   field.position.set(W / 2, 0, H / 2);
   field.receiveShadow = true;
   group.add(field);
 
   // oggetti in campo
-  const obj = new Geo();
+  const obj = new Geo(!!real);
   goalGeo(obj, 0, W, H, p.goalWidth, th.post);
   goalGeo(obj, 1, W, H, p.goalWidth, th.post);
   // muri, auto, bancarelle, statue: una mesh ciascuno, così sfumano se coprono la vista
   const props: Prop3D[] = [];
   const prop = (g: Geo, x: number, z: number, r: number) => {
-    const m = new THREE.Mesh(g.build(), new THREE.MeshLambertMaterial({ vertexColors: true, transparent: true }));
+    const m = new THREE.Mesh(g.build(), real ? grainMat({ transparent: true }) : new THREE.MeshLambertMaterial({ vertexColors: true, transparent: true }));
     m.castShadow = m.receiveShadow = true;
     group.add(m);
     props.push({ m, x, z, r });
   };
   for (const b of p.blocks ?? []) {
-    const g = new Geo();
+    const g = new Geo(!!real);
     blockGeo(g, b);
     prop(g, b.x + b.w / 2, b.y + b.h / 2, Math.hypot(b.w, b.h) / 2);
   }
   for (const o of p.obstacles ?? []) {
-    const obj = new Geo();
+    const obj = new Geo(!!real);
     if (o.kind === 'fontana') {
       obj.cyl(o.x, 0, o.y, o.r, o.r, 9, 14, 0xc8bca4, 0x6ab8e8);
       obj.cyl(o.x, 9, o.y, 4, 3, 14, 8, 0xd8ccb4);
@@ -700,7 +741,7 @@ export function buildWorld(cfg: MatchConfig, pitchCanvas: HTMLCanvasElement, sky
   group.add(om);
 
   // cartelloni attorno al campo, con le scritte che scorrono
-  const boardTex = adTexture();
+  const boardTex = real ? boardTexture(ADS, AD_COLORS) : adTexture();
   const bg: number[] = [], uv: number[] = [], nn: number[] = [];
   const bh = p.cage ? 9 : 10, bo = 20;
   const wall = (ax: number, az: number, bx: number, bz: number, nx: number, nz: number) => {
@@ -728,7 +769,7 @@ export function buildWorld(cfg: MatchConfig, pitchCanvas: HTMLCanvasElement, sky
   const excite = { value: 0 };
   const sides: WorldSide[] = [];
   for (const id of ['n', 's', 'w', 'e'] as const) {
-    const s = new Side(id, W, H);
+    const s = new Side(id, W, H, !!real);
     dress(env, p.id, s, night, rng, th.crowd);
     const g = new THREE.Group();
     if (!s.geo.empty) {
@@ -737,12 +778,25 @@ export function buildWorld(cfg: MatchConfig, pitchCanvas: HTMLCanvasElement, sky
       g.add(m);
     }
     if (!s.glow.empty) g.add(new THREE.Mesh(s.glow.build(), basic()));
-    if (s.crowd.length) g.add(crowdMesh(s.crowd, id === 'e' ? [cfg.away.colors.shirt, cfg.away.colors.shirt2] : [cfg.home.colors.shirt, cfg.home.colors.shirt2], rng, crowdTime, excite));
+    const kit = (id === 'e' ? cfg.away : cfg.home).colors;
+    if (s.crowd.length) g.add((real ? fans : crowdMesh)(s.crowd, [kit.shirt, kit.shirt2], rng, crowdTime, excite));
+    if (s.seats.length) g.add(seatMesh(s.seats, s.seatColor));
+    if (s.geo.plants?.length) g.add(plantMeshes(s.geo.plants));
+    if (s.geo.glass && !s.geo.glass.empty) g.add(new THREE.Mesh(s.geo.glass.build(), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.08, metalness: 0.6 })));
+    if (s.flares.length) g.add(flares(s.flares));
     group.add(g);
     sides.push({ id, group: g });
   }
-  const skyG = makeSky(sky, p.id, rng, night);
+  const far = real && RIDGE[env];
+  if (far) group.add(ridge(far, W, H));
+  const crowd = (k: number) => {
+    for (const s of sides) s.group.traverse((o) => {
+      const full = o.userData.fans as number | undefined;
+      if (full) (o as THREE.InstancedMesh).count = Math.ceil(full * k);
+    });
+  };
+  const skyG = real ? new THREE.Group().add(real.dome) : makeSky(sky, p.id, rng, night);
   skyG.position.set(W / 2, 0, H / 2);
   group.add(skyG);
-  return { group, props, sides, boards, boardTex, crowdTime, excite, sky: skyG, water };
+  return { group, props, sides, boards, boardTex, crowdTime, excite, crowd, sky: skyG, water };
 }

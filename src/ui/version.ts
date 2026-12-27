@@ -11,6 +11,15 @@ export interface VersionEntry {
 
 export const CHANGELOG: VersionEntry[] = [
   {
+    version: 'v0.11.0',
+    items: [
+      '3D REALISTICO: terza grafica oltre a 2D e 3D, con calciatori dalle proporzioni vere, visi, pieghe della maglia, nome e numero',
+      'Erba, sabbia, neve, asfalto e parquet veri, cielo con nuvole, luci e ombre naturali, tribune piene',
+      'Si sceglie in CALCIO 3D alla voce STILE, oppure in Opzioni col tasto GRAFICA per tutte le partite e i rigori',
+      'Se il telefono rallenta, dettagli e pubblico si riducono da soli',
+    ],
+  },
+  {
     version: 'v0.10.2',
     items: [
       'SCRITTE NITIDE: menu, tabellone e dialoghi usano tutti i punti dello schermo, anche accenti e testi piccoli',

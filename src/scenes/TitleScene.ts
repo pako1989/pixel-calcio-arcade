@@ -114,7 +114,7 @@ export class TitleScene extends Phaser.Scene {
           sfx.unlock();
           this.scene.launch('setup', { mode: '3d' });
           this.scene.stop();
-        }, { color: 0x1b8fd0, badge: 'NUOVO', size: 7 });
+        }, { color: 0x1b8fd0, badge: 'REALISTICO', size: 7 });
       }
       y += step;
     }

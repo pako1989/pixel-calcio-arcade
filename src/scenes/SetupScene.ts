@@ -39,6 +39,8 @@ export class SetupScene extends Phaser.Scene {
   /** Modalità CALCIO 3D. */
   private v3 = false;
   private cam: CamMode = 'tv';
+  /** 3D realistico invece di quello arcade. */
+  private real = false;
 
   constructor() {
     super('setup');
@@ -67,6 +69,7 @@ export class SetupScene extends Phaser.Scene {
     this.big = !!s.bigFormat;
     this.formation11 = FORMATIONS_11.includes(s.formation11 as FormationId) ? (s.formation11 as FormationId) : '4-4-2';
     this.cam = CAM_MODES.includes(s.cam3d as CamMode) ? (s.cam3d as CamMode) : 'tv';
+    this.real = !!s.real3d;
     this.cameras.main.fadeIn(200, 10, 8, 20);
     this.build();
     this.scale.on('resize', this.rebuild, this);
@@ -182,10 +185,19 @@ export class SetupScene extends Phaser.Scene {
     else row(308, 'ORA', ['GIORNO', 'NOTTE', 'A CASO'], TIME_OPTS.indexOf(this.night), (i) => (this.night = TIME_OPTS[i]));
 
     if (this.v3) {
-      // telecamera di partenza (si cambia anche in partita)
-      txt(this, W / 2 - 98, H - 20, 'VISTA', 6, '#8a8fb0').setOrigin(1, 0.5);
+      // stile e telecamera di partenza (la telecamera si cambia anche in partita)
+      txt(this, W / 2 - 112, H - 34, 'STILE', 6, '#8a8fb0').setOrigin(1, 0.5);
+      const sb: Button[] = ['ARCADE', 'REALISTICO'].map((l, i) => {
+        const b = button(this, W / 2 - 53 + i * 108, H - 34, 102, 15, l, () => {
+          this.real = i === 1;
+          sb.forEach((x, j) => x.setSelected(j === i));
+        }, { size: 6 });
+        b.setSelected(this.real === (i === 1));
+        return b;
+      });
+      txt(this, W / 2 - 112, H - 14, 'VISTA', 6, '#8a8fb0').setOrigin(1, 0.5);
       const cb: Button[] = CAM_MODES.map((m, i) => {
-        const b = button(this, W / 2 - 60 + i * 72, H - 20, 66, 18, CAM_NAMES[m], () => {
+        const b = button(this, W / 2 - 71 + i * 72, H - 14, 66, 15, CAM_NAMES[m], () => {
           this.cam = m;
           cb.forEach((x, j) => x.setSelected(j === i));
         }, { size: 6 });
@@ -252,7 +264,7 @@ export class SetupScene extends Phaser.Scene {
       d.settings.formation11 = this.formation11;
       d.settings.weather = this.weather;
       d.settings.night = this.night;
-      if (this.v3) d.settings.cam3d = this.cam;
+      if (this.v3) (d.settings.cam3d = this.cam), (d.settings.real3d = this.real);
     });
     const rnd = randomConditions(pitch.id, Math.random);
     let weather = this.weather === 'caso' ? rnd.weather : this.weather;
