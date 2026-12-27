@@ -37,7 +37,7 @@ import {
 
 export const FORMAT_ID = 'pixel-calcio-personalizza';
 export const FORMAT_VERSION = 1;
-const STORE_KEY = 'pixel-calcio-arcade:personalizza';
+export const CUSTOM_KEY = 'pixel-calcio-arcade:personalizza';
 const MAX_FILE = 1_000_000;
 
 // ---------------------------------------------------------------- limiti
@@ -902,7 +902,7 @@ function storage(): Storage | null {
 export function loadCustom(): StoredCustom | null {
   current = null;
   try {
-    const raw = storage()?.getItem(STORE_KEY);
+    const raw = storage()?.getItem(CUSTOM_KEY);
     if (raw) {
       const s = JSON.parse(raw) as StoredCustom;
       const diff = sanitizeDiff(s?.diff);
@@ -941,7 +941,7 @@ export function importCustom(text: string, fileName = 'personalizzazione.json'):
   }
   current = stored;
   try {
-    storage()?.setItem(STORE_KEY, JSON.stringify(stored));
+    storage()?.setItem(CUSTOM_KEY, JSON.stringify(stored));
   } catch {
     res.warnings.push('Non riesco a salvare sul telefono: le modifiche valgono solo finché non chiudi il gioco.');
   }
@@ -980,7 +980,7 @@ export function importTeamPatch(team: object, label: string): ParseResult {
   }
   current = stored;
   try {
-    storage()?.setItem(STORE_KEY, JSON.stringify(stored));
+    storage()?.setItem(CUSTOM_KEY, JSON.stringify(stored));
   } catch {
     res.warnings.push('Non riesco a salvare sul telefono: la squadra vale solo finché non chiudi il gioco.');
   }
@@ -991,7 +991,7 @@ export function importTeamPatch(team: object, label: string): ParseResult {
 export function removeCustom() {
   current = null;
   try {
-    storage()?.removeItem(STORE_KEY);
+    storage()?.removeItem(CUSTOM_KEY);
   } catch {
     /* niente */
   }

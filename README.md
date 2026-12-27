@@ -34,7 +34,7 @@ Partite veloci 5 contro 5 contro la CPU, effetti, power-up e campi diversi, ognu
 - **Diventa un mito** (storia): crei il tuo campione e lo porti dal campetto di quartiere alla finale di Coppa in Serie A. 9 partite in 6 capitoli, con dialoghi, un rivale, punti abilità da spendere e abilità speciali da sbloccare. Puoi scegliere se muovere **solo il tuo campione** (i compagni sono della CPU e con PASSA senza palla chiedi il pallone) o tutta la squadra.
 - **Leggenda del Pallone** (storia in stile anime sportivo): Nico Vento, un ragazzino con un pallone, dal campo sulla collina di Portobello fino alla finale dei Mondiali giovanili, in 10 episodi con ricordi, rivali, un infortunio e un allenatore misterioso. Si gioca **a turni** su un **campo lunghissimo** che scorre per cinque schermate: quando chi ha palla incontra un avversario scegli dribbling, passaggio, tiro o una tecnica speciale, e ogni scelta consuma energia. I tiri speciali hanno una scena a tutto schermo col nome urlato, il pallone che si deforma e la rete che si strappa; i portieri leggendari si stancano a ogni parata. Le tecniche (anche le combo in coppia) si imparano con i Punti Leggenda vinti nei duelli e nell'allenamento col Maestro. Premi in monete e trofei nella bacheca comune.
 
-Tutto il progresso è salvato sul telefono.
+Tutto il progresso è salvato sul telefono. Dal menu, **SALVATAGGIO** scarica o condivide una copia in un file (progressi e squadre di PERSONALIZZA) e la ricarica, anche su un altro telefono.
 
 ## Campi
 

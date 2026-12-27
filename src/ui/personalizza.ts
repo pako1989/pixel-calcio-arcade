@@ -6,18 +6,18 @@
  */
 import { currentCustom, exportTemplateText, importCustom, removeCustom, type ParseResult } from '../data/custom';
 
-const FONT = '"Press Start 2P",monospace';
+export const FONT = '"Press Start 2P",monospace';
 
-function el<K extends keyof HTMLElementTagNameMap>(tag: K, css: string, text?: string): HTMLElementTagNameMap[K] {
+export function el<K extends keyof HTMLElementTagNameMap>(tag: K, css: string, text?: string): HTMLElementTagNameMap[K] {
   const e = document.createElement(tag);
   e.style.cssText = css;
   if (text !== undefined) e.textContent = text;
   return e;
 }
 
-const BTN = `font-family:${FONT};font-size:10px;line-height:1.4;padding:12px 10px;border:0;box-shadow:3px 3px 0 #000;cursor:pointer;text-align:center;display:block;width:100%;box-sizing:border-box;`;
+export const BTN = `font-family:${FONT};font-size:10px;line-height:1.4;padding:12px 10px;border:0;box-shadow:3px 3px 0 #000;cursor:pointer;text-align:center;display:block;width:100%;box-sizing:border-box;`;
 
-function btn(label: string, bg: string, fg = '#fff'): HTMLButtonElement {
+export function btn(label: string, bg: string, fg = '#fff'): HTMLButtonElement {
   const b = el('button', `${BTN}background:${bg};color:${fg};`, label);
   b.type = 'button';
   return b;
