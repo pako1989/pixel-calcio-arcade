@@ -61,6 +61,8 @@ export interface SaveData {
     impara?: boolean;
     /** Grafica 3D in tutte le partite (spenta di serie: c'è la modalità CALCIO 3D). */
     view3d?: boolean;
+    /** Stile del 3D: true = realistico, altrimenti arcade a cubetti. */
+    real3d?: boolean;
     /** Telecamera 3D preferita: 'tv', 'dietro' o 'alta'. */
     cam3d?: string;
     /** Istruzioni del portiere già viste. */

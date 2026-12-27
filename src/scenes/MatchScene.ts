@@ -563,7 +563,7 @@ export class MatchScene extends Phaser.Scene {
     const Stage = stageClass()!;
     const cfg = this.launch.config;
     try {
-      this.stage3d = new Stage(this.sim, cfg, this.textures.get(pitchKey).getSourceImage() as HTMLCanvasElement, this.game.canvas, (k) => this.textures.get(k).getSourceImage() as HTMLCanvasElement);
+      this.stage3d = new Stage(this.sim, cfg, this.textures.get(pitchKey).getSourceImage() as HTMLCanvasElement, this.game.canvas, (k) => this.textures.get(k).getSourceImage() as HTMLCanvasElement, load().settings.real3d === true);
     } catch {
       // niente secondo contesto WebGL: si prosegue in 2D
       this.no3d = true;

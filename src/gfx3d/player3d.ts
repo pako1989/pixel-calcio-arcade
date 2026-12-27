@@ -7,14 +7,14 @@ import { pixelTex } from './geo';
 import { CH, CHANNELS, poseOf, type PoseIn } from './poses';
 
 /** Quota del bacino in piedi: tutte le rotazioni del corpo girano attorno a qui. */
-export const HIP = 10.6;
+const HIP = 10.6;
 /** Altezza del giocatore (la traversa è a 28). */
 export const TALL = 24;
 
 const B = { root: 0, torso: 1, head: 2, aL: 3, fL: 4, aR: 5, fR: 6, tL: 7, sL: 8, tR: 9, sR: 10 } as const;
 
 /** Posizione delle ossa in piedi, relativa al genitore (guarda verso +x, la sua destra è +z). */
-const BONES: { parent: number; at: [number, number, number] }[] = [
+const BONES: BoneDef[] = [
   { parent: -1, at: [0, HIP, 0] },
   { parent: 0, at: [0, 0.4, 0] },
   { parent: 1, at: [0, 7.6, 0] },
@@ -27,6 +27,27 @@ const BONES: { parent: number; at: [number, number, number] }[] = [
   { parent: 0, at: [0, -0.4, 1.8] },
   { parent: 9, at: [0, -4.9, 0] },
 ];
+
+export interface BoneDef {
+  parent: number;
+  at: [number, number, number];
+}
+
+/** Come è fatto un calciatore: scheletro, forma e materiali. Le pose sono le stesse per tutti gli stili. */
+export interface Kit {
+  /** Quota del bacino in piedi. */
+  hip: number;
+  bones: BoneDef[];
+  /** Adatta lo spostamento verticale del bacino alla lunghezza delle gambe. */
+  low?: (y: number) => number;
+  /** Quanto si allungano le braccia nel tuffo (1 = come nei cartoni). */
+  reach?: number;
+  geo(def: PlayerDef): THREE.BufferGeometry;
+  texture(team: TeamDef, def: PlayerDef): THREE.Texture;
+  material(map: THREE.Texture): THREE.MeshLambertMaterial | THREE.MeshStandardMaterial;
+  /** Ritocchi alle ossa dopo la posa (piedi). */
+  after?: (bones: THREE.Bone[]) => void;
+}
 
 type Rect = [number, number, number, number];
 const TEX = 64;
@@ -287,27 +308,36 @@ function outlineMat(): THREE.MeshBasicMaterial {
   return m;
 }
 
+/** Calciatore a scatole in stile arcade. */
+const ARCADE_KIT: Kit = {
+  hip: HIP,
+  bones: BONES,
+  geo: (def) => bodyGeo(def.look.hairStyle & 3),
+  texture: (team, def) => pixelTex(paint(team, def)),
+  material: (map) => new THREE.MeshLambertMaterial({ map }),
+};
+
 export class Player3D {
   readonly root = new THREE.Group();
   readonly mesh: THREE.SkinnedMesh;
   readonly outline: THREE.SkinnedMesh;
   private bones: THREE.Bone[];
-  private mat: THREE.MeshLambertMaterial;
+  private mat: ReturnType<Kit['material']>;
   private cur = new Float32Array(CHANNELS);
   private want = new Float32Array(CHANNELS);
   private yaw = 0;
   private fresh = true;
 
-  constructor(team: TeamDef, def: PlayerDef, outlineM: THREE.Material) {
-    this.bones = BONES.map((b) => {
+  constructor(team: TeamDef, def: PlayerDef, outlineM: THREE.Material, private kit: Kit = ARCADE_KIT) {
+    this.bones = kit.bones.map((b) => {
       const o = new THREE.Bone();
       o.position.set(...b.at);
       o.rotation.order = 'YXZ';
       return o;
     });
-    BONES.forEach((b, i) => b.parent >= 0 && this.bones[b.parent].add(this.bones[i]));
-    this.mat = new THREE.MeshLambertMaterial({ map: pixelTex(paint(team, def)) });
-    const geo = bodyGeo(def.look.hairStyle & 3);
+    kit.bones.forEach((b, i) => b.parent >= 0 && this.bones[b.parent].add(this.bones[i]));
+    this.mat = kit.material(kit.texture(team, def));
+    const geo = kit.geo(def);
     this.mesh = new THREE.SkinnedMesh(geo, this.mat);
     this.mesh.add(this.bones[0]);
     this.root.add(this.mesh);
@@ -325,8 +355,8 @@ export class Player3D {
   /** Cambio in campo: nuova maglia, nuova faccia. */
   repaint(team: TeamDef, def: PlayerDef) {
     this.mat.map?.dispose();
-    this.mat.map = pixelTex(paint(team, def));
-    this.mesh.geometry = this.outline.geometry = bodyGeo(def.look.hairStyle & 3);
+    this.mat.map = this.kit.texture(team, def);
+    this.mesh.geometry = this.outline.geometry = this.kit.geo(def);
   }
 
   tint(c: number | null) {
@@ -351,14 +381,14 @@ export class Player3D {
     this.root.position.set(x, 0, z);
     this.root.rotation.y = this.yaw;
     const b = this.bones;
-    b[B.root].position.y = HIP + c[CH.y];
+    b[B.root].position.y = this.kit.hip + (this.kit.low?.(c[CH.y]) ?? c[CH.y]);
     b[B.root].rotation.set(c[CH.rx], c[CH.ry], c[CH.rz]);
     b[B.torso].rotation.set(0, c[CH.ty], c[CH.tz]);
     b[B.head].rotation.set(0, c[CH.hy], c[CH.hz]);
     // apertura verso l'esterno: segno opposto sui due lati (e a braccia alzate, dove l'asse si ribalta)
     const up = (a: number) => (Math.cos(a) < 0 ? -1 : 1);
     b[B.aL].rotation.set(c[CH.sL] * up(c[CH.aL]), 0, c[CH.aL]);
-    b[B.aL].scale.y = b[B.aR].scale.y = 1 + c[CH.reach];
+    b[B.aL].scale.y = b[B.aR].scale.y = 1 + c[CH.reach] * (this.kit.reach ?? 1);
     b[B.fL].rotation.z = c[CH.eL];
     b[B.aR].rotation.set(-c[CH.sR] * up(c[CH.aR]), 0, c[CH.aR]);
     b[B.fR].rotation.z = c[CH.eR];
@@ -366,6 +396,7 @@ export class Player3D {
     b[B.sL].rotation.z = c[CH.kL];
     b[B.tR].rotation.set(-c[CH.oR], 0, c[CH.lR]);
     b[B.sR].rotation.z = c[CH.kR];
+    this.kit.after?.(b);
   }
 
   dispose() {

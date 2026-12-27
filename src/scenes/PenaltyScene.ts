@@ -163,7 +163,7 @@ export class PenaltyScene extends Phaser.Scene {
     if (!this.textures.exists(key)) drawPitch(this, p, key);
     const img = (k: string) => this.textures.get(k).getSourceImage() as HTMLCanvasElement;
     try {
-      this.p3 = new Penalty3D(cfg, img(key), this.game.canvas, img);
+      this.p3 = new Penalty3D(cfg, img(key), this.game.canvas, img, load().settings.real3d === true);
     } catch {
       this.no3d = true;
       return false;

@@ -198,14 +198,19 @@ export class SettingsScene extends Phaser.Scene {
     });
     txt(this, W / 2, y + 14, 'Se ripeti sempre la stessa giocata, te la chiudono', 6, '#8a8fb0');
 
-    // stadio 3D per tutte le partite (la modalità CALCIO 3D lo usa sempre)
-    const v3 = button(this, px + 58, py + 20, 96, 20, 'GRAFICA', () => {
-      save((d) => (d.settings.view3d = !d.settings.view3d));
+    // grafica di tutte le partite: 2D, 3D arcade o 3D realistico (la modalità CALCIO 3D è sempre in 3D)
+    const v3 = button(this, px + 64, py + 20, 112, 20, 'GRAFICA', () => {
+      save((d) => {
+        const s = d.settings;
+        if (!s.view3d) (s.view3d = true), (s.real3d = false);
+        else if (!s.real3d) s.real3d = true;
+        else (s.view3d = false), (s.real3d = false);
+      });
       draw3();
-    }, { size: 6 });
+    }, { size: 5 });
     const draw3 = () => {
-      const on = !!load().settings.view3d;
-      v3.setLabel(on ? 'GRAFICA: 3D' : 'GRAFICA: 2D');
+      const { view3d: on = false, real3d } = load().settings;
+      v3.setLabel(!on ? 'GRAFICA: 2D' : real3d ? 'GRAFICA: 3D REALE' : 'GRAFICA: 3D');
       v3.setSelected(on);
     };
     draw3();

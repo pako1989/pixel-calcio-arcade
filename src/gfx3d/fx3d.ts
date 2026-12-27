@@ -46,7 +46,7 @@ class Pool {
   private c = new THREE.Color();
   readonly scale = { value: 400 };
 
-  constructor(add: boolean) {
+  constructor(add: boolean, soft = false) {
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(this.pos, 3).setUsage(THREE.DynamicDrawUsage));
     g.setAttribute('aCol', new THREE.BufferAttribute(this.col, 4).setUsage(THREE.DynamicDrawUsage));
@@ -56,7 +56,7 @@ class Pool {
       vertexShader: `attribute vec4 aCol; attribute float aSize; varying vec4 vCol; uniform float uScale;
         void main() { vCol = aCol; vec4 mv = modelViewMatrix * vec4(position, 1.0);
         gl_PointSize = aSize * uScale / max(1.0, -mv.z); gl_Position = projectionMatrix * mv; }`,
-      fragmentShader: `varying vec4 vCol; void main() { ${add ? 'float d = length(gl_PointCoord - 0.5) * 2.0; float a = vCol.a * max(0.0, 1.0 - d);' : 'float a = vCol.a;'}
+      fragmentShader: `varying vec4 vCol; void main() { ${add ? 'float d = length(gl_PointCoord - 0.5) * 2.0; float a = vCol.a * max(0.0, 1.0 - d);' : soft ? 'float d = length(gl_PointCoord - 0.5) * 2.0; float a = vCol.a * 0.42 * max(0.0, 1.0 - d);' : 'float a = vCol.a;'}
         if (a < 0.01) discard; gl_FragColor = vec4(vCol.rgb, a);
         #include <colorspace_fragment>
       }`,
@@ -126,13 +126,21 @@ export class Fx3D implements MatchFx {
   readonly stars: Emitter;
   private normal = new Pool(false);
   private glow = new Pool(true);
+  /** Polvere e zolle: sbuffi morbidi nel 3D realistico, quadretti in quello arcade. */
+  private puff?: Pool;
   private kinds: Record<keyof MatchFx, Kind>;
   /** Quota della palla: scintille e fiamme partono da lì. */
   ballY = 0;
 
-  constructor(groundTint: number) {
+  constructor(groundTint: number, real = false) {
     this.kinds = { ...KINDS, dust: { ...KINDS.dust, colors: [groundTint, mix(groundTint, 0x000000, 0.15), mix(groundTint, 0xffffff, 0.2)] } };
     this.group.add(this.normal.points, this.glow.points);
+    if (real) {
+      this.puff = new Pool(false, true);
+      this.group.add(this.puff.points);
+      this.kinds.dust = { ...this.kinds.dust, size: 9, grow: 1.6, gravity: 40, colors: this.kinds.dust.colors.map((c) => mix(c, 0xb8a888, 0.5)) };
+      this.kinds.confetti = { ...KINDS.confetti, size: 1.7 };
+    }
     const mk = (k: keyof MatchFx): Emitter => ({
       explode: (n, x, y) => this.burst(k, n, x, this.kinds[k].z, y),
       emitParticleAt: (x, y, n = 1) => this.burst(k, n, x, this.kinds[k].z, y),
@@ -147,14 +155,16 @@ export class Fx3D implements MatchFx {
   /** Particelle in un punto 3D (y = altezza, z = coordinata y del campo). */
   burst(k: keyof MatchFx, n: number, x: number, y: number, z: number) {
     const kind = this.kinds[k];
-    const pool = kind.add ? this.glow : this.normal;
+    const pool = kind.add ? this.glow : k === 'dust' && this.puff ? this.puff : this.normal;
     for (let i = 0; i < n; i++) pool.emit(kind, x, y, z);
   }
 
   step(dt: number, viewH: number, fov: number) {
-    this.normal.scale.value = this.glow.scale.value = viewH / (2 * Math.tan((fov * Math.PI) / 360));
+    const k = viewH / (2 * Math.tan((fov * Math.PI) / 360));
+    for (const p of [this.normal, this.glow, this.puff]) if (p) p.scale.value = k;
     this.normal.step(dt);
     this.glow.step(dt);
+    this.puff?.step(dt);
   }
 }
 
