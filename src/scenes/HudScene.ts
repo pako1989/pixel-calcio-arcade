@@ -701,7 +701,7 @@ export class HudScene extends Phaser.Scene {
     const H = this.scale.height;
     const c = this.add.container(0, 0);
     const g = this.add.graphics();
-    panel(g, W / 2 - 170, H / 2 - 62, 340, 126, 0x1b1d2e, 0x2e3250, 0.94);
+    panel(g, W / 2 - 190, H / 2 - 62, 380, 126, 0x1b1d2e, 0x2e3250, 0.94);
     c.add(g);
     const lines = this.aiutoPortiere
       ? this.touch

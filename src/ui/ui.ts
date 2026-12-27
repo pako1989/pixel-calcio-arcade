@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import { sfx } from '../audio/sfx';
+import { textResolution } from './nitidezza';
 
 export const FONT = '"Press Start 2P", monospace';
 
@@ -28,6 +29,7 @@ export function txt(
     fontFamily: FONT,
     fontSize: `${size}px`,
     color,
+    resolution: textResolution(),
     ...opts,
   });
   t.setOrigin(0.5);
