@@ -5,6 +5,7 @@ import { button, COLORS, panel, shadowTxt, txt } from '../ui/ui';
 import { load } from '../save/storage';
 import type { MatchLaunch } from '../modes/modes';
 import { isUnlocked, missionReward, MISSIONS, objectiveText, type MissionDef } from '../modes/missions';
+import { durationFor } from '../modes/undici';
 import { backToMenu, fixKits, startMatch } from './demo';
 import { sfx } from '../audio/sfx';
 
@@ -99,7 +100,7 @@ export class MissionsScene extends Phaser.Scene {
     m.goals.forEach((o, i) => {
       const yy = dy + 52 + i * 12;
       pg.fillStyle(COLORS.accent2).fillRect(lx, yy - 3, 6, 6);
-      txt(this, lx + 12, yy, objectiveText(o), 6, '#ffffff').setOrigin(0, 0.5);
+      txt(this, lx + 12, yy, objectiveText(o, this.timeK(m)), 6, '#ffffff').setOrigin(0, 0.5);
     });
     const extras = [
       m.weather ? m.weather : '',
@@ -109,7 +110,8 @@ export class MissionsScene extends Phaser.Scene {
       m.startScore ? `si parte ${m.startScore[0]}-${m.startScore[1]}` : '',
       m.powerUps ? '' : 'no power-up',
     ].filter(Boolean);
-    const info = `${teamById(m.team).short} vs ${teamById(m.opp).short} · ${PITCHES[m.pitch].name} · CPU ${m.difficulty} · ${Math.floor(m.duration / 60)}:${String(m.duration % 60).padStart(2, '0')}${extras.length ? ' · ' + extras.join(' · ') : ''}`;
+    const dur = durationFor(m.duration, load().settings.undici);
+    const info = `${teamById(m.team).short} vs ${teamById(m.opp).short} · ${PITCHES[m.pitch].name} · CPU ${m.difficulty} · ${load().settings.undici ? '11v11 · ' : ''}${Math.floor(dur / 60)}:${String(dur % 60).padStart(2, '0')}${extras.length ? ' · ' + extras.join(' · ') : ''}`;
     txt(this, lx, dy + ph - 11, info, 6, '#8a8fb0').setOrigin(0, 0.5);
 
     button(this, 64, H - 22, 96, 26, 'INDIETRO', () => backToMenu(this), { color: 0x3a3d55 });
@@ -117,7 +119,13 @@ export class MissionsScene extends Phaser.Scene {
     this.tweens.add({ targets: play.c, scale: 1.05, duration: 600, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
   }
 
+  /** Quanto dura di più la missione se si gioca a 11. */
+  private timeK(m: MissionDef) {
+    return durationFor(m.duration, load().settings.undici) / m.duration;
+  }
+
   private play(m: MissionDef) {
+    const k = this.timeK(m);
     const home = teamById(m.team);
     const launch: MatchLaunch = {
       mode: 'missioni',
@@ -125,7 +133,7 @@ export class MissionsScene extends Phaser.Scene {
       startScore: m.startScore,
       superStart: m.superStart,
       forceSpecials: m.goals.some((o) => o.kind === 'special'),
-      hudGoal: m.goals.map(objectiveText).join(' + ').toUpperCase(),
+      hudGoal: m.goals.map((o) => objectiveText(o, k)).join(' + ').toUpperCase(),
       config: {
         home,
         away: fixKits(home, teamById(m.opp)),

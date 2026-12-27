@@ -102,6 +102,35 @@ function extra(id: string, name: string, num: number, role: Role, lvl: number, s
   return P(id, name, num, role, st, 80 + lvl * 6, [], face);
 }
 
+/** Aiuto in più ai tuoi nei duelli a 11 contro 11: gli scontri aumentano e senza gli ultimi episodi diventano quasi impossibili. */
+export const AIUTO_11 = 3;
+
+/** Nomi delle comparse che si aggiungono a 11 contro 11: tua squadra e avversari. */
+const NOMI_11 = [['Rino', 'Elia', 'Tano', 'Berto'], ['Moro', 'Falco', 'Zeno', 'Drago']];
+
+/**
+ * Porta una squadra della Leggenda da 7 a 11 (4-4-2): i protagonisti restano, si aggiungono
+ * due difensori e due centrocampisti senza tecniche, di livello comune.
+ */
+export function lgUndici(t: LgTeam, side: 0 | 1): LgTeam {
+  if (t.players.length >= 11) return t;
+  const used = new Set(t.players.map((p) => p.name));
+  const nums = new Set(t.players.map((p) => p.num));
+  const mates = t.players.filter((p) => p.role !== 'GK');
+  const avg = mates.reduce((a, p) => a + (p.drb + p.pas + p.tck + p.blk) / 4, 0) / mates.length;
+  // più gente da saltare: le comparse avversarie sono più deboli delle tue, così gli episodi restano vincibili
+  const lvl = Math.round(Math.max(3, avg - (side === 0 ? 0 : 3)) * 10) / 10;
+  const add = (['DEF', 'DEF', 'MID', 'MID'] as Role[]).map((role, i) => {
+    let name = NOMI_11[side][i];
+    if (used.has(name)) name += ' B.';
+    let num = 12;
+    while (nums.has(num)) num++;
+    nums.add(num);
+    return extra(`undici_${side}_${i}`, name, num, role, lvl, side * 5 + i * 3 + t.id.length);
+  });
+  return { ...t, players: [...t.players, ...add] };
+}
+
 const T = (id: string, name: string, short: string, shirt: number, shirt2: number, shorts: number, gk: number, pattern: LgTeam['pattern'], players: LgPlayer[]): LgTeam => ({
   id, name, short, pattern, players,
   colors: { shirt, shirt2, shorts, socks: shirt, gk },

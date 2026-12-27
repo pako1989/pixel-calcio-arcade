@@ -1,3 +1,4 @@
+import { tallyOf } from './undici';
 import { teamById } from '../data/teams';
 import { PITCHES, PITCH_ORDER } from '../data/pitches';
 import { MatchSim } from '../sim/match';
@@ -464,7 +465,7 @@ export function applyProResult(c: CareerState, out: MatchOutcome): ProReport {
   // il rivale: scontro diretto o compagno di squadra
   const rv = p.rival!;
   const vsRival = rv.club === opp && opp !== p.club;
-  const rivalTally = vsRival ? out.tally.players[1]?.[RIVAL_IDX] : rv.club === p.club ? out.tally.players[0]?.[RIVAL_IDX] : undefined;
+  const rivalTally = vsRival ? tallyOf(out, 1, RIVAL_IDX) : rv.club === p.club ? tallyOf(out, 0, RIVAL_IDX) : undefined;
   const hardGame = vsRival && rv.heat >= 60;
   if (rivalTally) rv.seasonGoals += rivalTally.goals;
   if (vsRival) {

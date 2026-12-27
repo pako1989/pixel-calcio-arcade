@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { TECHS, objectiveMet, type AttackAction, type DefKind } from '../src/modes/leggenda';
 import { CONTACT, CY, FieldMatch } from '../src/modes/leggendaField';
-import { EPISODES, heroTeam, rivalTeam } from '../src/modes/leggendaStory';
+import { AIUTO_11, EPISODES, heroTeam, lgUndici, rivalTeam } from '../src/modes/leggendaStory';
 
 function knownAt(ep: number): string[] {
   const k: string[] = [];
@@ -17,9 +17,9 @@ function knownAt(ep: number): string[] {
 const READ = { dribbling: 'contrasto', passaggio: 'intercetto', tiro: 'blocco' } as const;
 
 /** Un giocatore "medio": corre verso la porta col joystick e sceglie in modo semplice. */
-export function playField(ep: number, seed: number, assist = 4) {
+export function playField(ep: number, seed: number, assist = 4, undici = false) {
   const e = EPISODES[ep];
-  const m = new FieldMatch(heroTeam(ep), rivalTeam(ep), { minutes: e.minutes, assist, known: knownAt(ep), injured: e.injured, startScore: e.startScore, seed });
+  const m = new FieldMatch(undici ? lgUndici(heroTeam(ep), 0) : heroTeam(ep), undici ? lgUndici(rivalTeam(ep), 1) : rivalTeam(ep), { minutes: e.minutes, assist, known: knownAt(ep), injured: e.injured, startScore: e.startScore, seed });
   const kinds: DefKind[] = ['contrasto', 'intercetto', 'blocco'];
   let guard = 0;
   let stats = { contacts: 0, shots: 0, cpuShots: 0 };
@@ -109,7 +109,7 @@ describe('leggenda: campo libero', () => {
     expect(m.pos[to].x).toBeGreaterThan(x0 + 2);
   });
 
-  it('ogni episodio è vincibile ma non banale', () => {
+  it.each([['da 7', false], ['a 11 contro 11', true]])('ogni episodio è vincibile ma non banale (%s)', (_, undici) => {
     const rates: number[] = [];
     for (let ep = 0; ep < EPISODES.length; ep++) {
       let ok = 0;
@@ -118,7 +118,7 @@ describe('leggenda: campo libero', () => {
       let c = 0;
       const N = 60;
       for (let s = 1; s <= N; s++) {
-        const { m, stats } = playField(ep, s * 131 + ep);
+        const { m, stats } = playField(ep, s * 131 + ep, undici ? 4 + AIUTO_11 : 4, undici);
         if (objectiveMet(EPISODES[ep].objective, m.score)) ok++;
         gf += m.score[0];
         ga += m.score[1];

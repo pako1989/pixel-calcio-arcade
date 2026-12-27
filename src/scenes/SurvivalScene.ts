@@ -16,6 +16,7 @@ import {
   type SurvivalDraftOption,
   type SurvivalState,
 } from '../modes/survival';
+import { durationFor } from '../modes/undici';
 import { backToMenu, fixKits, startMatch } from './demo';
 import { sfx } from '../audio/sfx';
 
@@ -74,7 +75,7 @@ export class SurvivalScene extends Phaser.Scene {
 
   private buildSetup(W: number, H: number, best: number) {
     shadowTxt(this, W / 2, 20, 'SOPRAVVIVENZA', 16, '#ff7ab8');
-    txt(this, W / 2, 38, 'ROGUELITE 5V5 · REGOLE FOLLI · RUBA GIOCATORI', 6, '#3fd0ff');
+    txt(this, W / 2, 38, 'ROGUELITE · REGOLE FOLLI · RUBA GIOCATORI', 6, '#3fd0ff');
     if (best > 0) {
       txt(this, W - 14, 18, `RECORD: ${best} ROUND`, 6, '#ffd23f').setOrigin(1, 0.5);
     }
@@ -188,7 +189,7 @@ export class SurvivalScene extends Phaser.Scene {
       PITCHES[n.pitch].name,
       n.weather !== 'sereno' ? n.weather : '',
       n.night ? 'notte' : '',
-      `${n.durationSec}s`,
+      `${durationFor(n.durationSec, load().settings.undici)}s`,
       `CPU ${n.difficulty}`,
     ].filter(Boolean).join(' · ');
     txt(this, rx + pw / 2, 140, conds, 6, '#8a8fb0', { wordWrap: { width: pw - 16 }, align: 'center' });

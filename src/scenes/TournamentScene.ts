@@ -4,7 +4,8 @@ import { PITCHES } from '../data/pitches';
 import { arrow, button, COLORS, panel, shadowTxt, txt, type Button } from '../ui/ui';
 import { load, save } from '../save/storage';
 import { frameIndex, makePlayerSheet } from '../gfx/sprites';
-import type { Difficulty, FormationId } from '../sim/types';
+import { FORMATIONS_11, type Difficulty, type FormationId } from '../sim/types';
+import { formation11 } from '../modes/undici';
 import type { MatchLaunch } from '../modes/modes';
 import {
   newTournament,
@@ -99,7 +100,11 @@ export class TournamentScene extends Phaser.Scene {
     };
     optRow(184, 'CPU', DIFFS.map((d) => d.toUpperCase()), DIFFS.indexOf(this.diff), (i) => (this.diff = DIFFS[i]));
     optRow(208, 'FORMATO', ['4 SQUADRE · LAMPO', '8 SQUADRE · PIXEL'], SIZES.indexOf(this.size), (i) => (this.size = SIZES[i]));
-    optRow(232, 'MODULO', FORMATIONS, FORMATIONS.indexOf(this.formation), (i) => (this.formation = FORMATIONS[i]));
+    // a 11 contro 11 (Opzioni) si sceglie tra i moduli a 11
+    if (load().settings.undici) {
+      const f11 = formation11(load().settings.formation11);
+      optRow(232, 'MODULO', FORMATIONS_11, FORMATIONS_11.indexOf(f11), (i) => save((s) => (s.settings.formation11 = FORMATIONS_11[i])));
+    } else optRow(232, 'MODULO', FORMATIONS, FORMATIONS.indexOf(this.formation), (i) => (this.formation = FORMATIONS[i]));
     txt(this, cx, 258, 'Campi diversi a ogni turno, finale allo Stadio. Premio per coppa e capocannoniere.', 6, '#8a8fb0');
 
     button(this, 64, H - 28, 96, 28, 'INDIETRO', () => backToMenu(this), { color: 0x3a3d55 });
@@ -260,7 +265,7 @@ export class TournamentScene extends Phaser.Scene {
     const leaders = topScorers(st, 2);
     const bomberTxt = leaders.length
       ? 'CAPOCANNONIERE: ' + leaders.map((l) => `${l.name.toUpperCase()} (${teamById(l.teamId).short}) ${l.goals}`).join('  ·  ')
-      : `MODULO ${st.formation ?? '1-2-1'}  ·  ${four ? 'COPPA LAMPO (4)' : 'COPPA PIXEL (8)'}`;
+      : `MODULO ${this.modulo(st)}  ·  ${four ? 'COPPA LAMPO (4)' : 'COPPA PIXEL (8)'}`;
     txt(this, W / 2, 218, bomberTxt, 6, leaders[0]?.teamId === mine ? '#ffd23f' : '#3fd0ff');
 
     // prossima partita o fine coppa
@@ -275,7 +280,7 @@ export class TournamentScene extends Phaser.Scene {
       txt(this, W / 2, py - 4, `${teamById(mine).name.toUpperCase()}  VS  ${teamById(opp).name.toUpperCase()}`, 6, '#ffffff');
       const c = roundConditions(st, st.round);
       const cond = [c.weather !== 'sereno' ? WEATHER_INFO[c.weather].name : '', c.night && p.id !== 'tetto' ? 'Notte' : ''].filter(Boolean).join(', ');
-      txt(this, W / 2, py + 10, `Campo: ${p.name}${cond ? ` (${cond})` : ''}  ·  Modulo ${st.formation ?? '1-2-1'}  ·  Pari = rigori`, 6, '#3fd0ff');
+      txt(this, W / 2, py + 10, `Campo: ${p.name}${cond ? ` (${cond})` : ''}  ·  Modulo ${this.modulo(st)}  ·  Pari = rigori`, 6, '#3fd0ff');
       txt(this, W / 2, py + 23, p.rule, 6, '#8a8fb0', { wordWrap: { width: pw - 16 }, align: 'center' });
       const play = button(this, W - 90, H - 30, 150, 34, 'GIOCA!', () => this.play(st, opp), { color: COLORS.good, size: 16, textColor: '#1a1222' });
       this.tweens.add({ targets: play.c, scale: 1.05, duration: 600, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
@@ -309,6 +314,12 @@ export class TournamentScene extends Phaser.Scene {
       }, { color: COLORS.good, size: 8, textColor: '#1a1222' });
       void again;
     }
+  }
+
+  /** Il modulo con cui si gioca adesso. */
+  private modulo(st: TournamentState): string {
+    const s = load().settings;
+    return s.undici ? formation11(s.formation11) : (st.formation ?? '1-2-1');
   }
 
   private play(st: TournamentState, opp: string) {

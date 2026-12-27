@@ -1,5 +1,6 @@
 import type { Difficulty, MatchMods, PitchId, Weather } from '../sim/types';
 import type { MatchOutcome } from './modes';
+import { timeScale } from './undici';
 
 /** Obiettivi delle missioni: tutti devono essere raggiunti. */
 export type Objective =
@@ -198,7 +199,7 @@ export function missionReward(m: MissionDef): number {
   return m.difficulty === 'difficile' ? 80 : m.difficulty === 'normale' ? 60 : 40;
 }
 
-export function objectiveText(o: Objective): string {
+export function objectiveText(o: Objective, k = 1): string {
   switch (o.kind) {
     case 'win': return 'Vinci la partita';
     case 'notLose': return 'Non perdere';
@@ -208,7 +209,7 @@ export function objectiveText(o: Objective): string {
     case 'superGoal': return o.n > 1 ? `Segna ${o.n} gol col super tiro` : 'Segna col super tiro';
     case 'fireGoal': return 'Segna con un tiro di fuoco';
     case 'tackles': return `Vinci almeno ${o.n} contrasti`;
-    case 'scoreWithin': return `Segna entro ${o.sec} secondi`;
+    case 'scoreWithin': return `Segna entro ${Math.round(o.sec * k)} secondi`;
     case 'bankGoal': return 'Segna un gol di sponda o rimbalzo';
     case 'longGoal': return 'Segna un gol da lontano';
     case 'tricks': return `Fai almeno ${o.n} giocate di stile`;
@@ -233,7 +234,7 @@ export function checkObjective(o: Objective, out: MatchOutcome): boolean {
     case 'superGoal': return t.superGoals[0] >= o.n;
     case 'fireGoal': return t.fireGoals[0] >= 1;
     case 'tackles': return t.tacklesWon[0] >= o.n;
-    case 'scoreWithin': return t.firstGoalAt[0] >= 0 && t.firstGoalAt[0] <= o.sec;
+    case 'scoreWithin': return t.firstGoalAt[0] >= 0 && t.firstGoalAt[0] <= o.sec * timeScale(out.launch);
     case 'bankGoal': return (t.bankGoals?.[0] ?? 0) >= 1;
     case 'longGoal': return (t.longGoals?.[0] ?? 0) >= 1;
     case 'tricks': return t.tricks[0] >= o.n;

@@ -2,6 +2,8 @@ import type Phaser from 'phaser';
 import { TEAMS, awayKit, colorsClash } from '../data/teams';
 import { PITCHES, PITCH_ORDER } from '../data/pitches';
 import type { MatchLaunch } from '../modes/modes';
+import { sized } from '../modes/undici';
+import { load } from '../save/storage';
 import type { TeamDef } from '../sim/types';
 
 let n = 0;
@@ -54,10 +56,10 @@ export function backToMenu(from: Phaser.Scene) {
   backToScene(from, 'title');
 }
 
-/** Avvia una partita vera chiudendo i menu aperti. */
+/** Avvia una partita vera chiudendo i menu aperti (a 11 contro 11 se è scelto nelle Opzioni). */
 export function startMatch(from: Phaser.Scene, launch: MatchLaunch) {
   const sm = from.scene;
   for (const k of OVERLAYS) if (k !== from.scene.key && sm.isActive(k)) sm.stop(k);
-  sm.get('match').scene.restart(launch);
+  sm.get('match').scene.restart(sized(launch, load().settings));
   sm.stop();
 }

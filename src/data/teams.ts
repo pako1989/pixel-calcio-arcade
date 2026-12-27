@@ -117,13 +117,18 @@ export const FAMOUS_EU: TeamSeed[] = [
   { id: 'aquile_lisbona', name: 'Aquile di Lisbona', short: 'LIS', colors: k(0xc8202a, 0xf2f2f2, 0xf2f2f2, 0xc8202a, 0x3a7bff), pattern: 'plain', stars: 4 },
 ];
 
+/** I sei che si aggiungono ai cinque titolari, nell'ordine del file PERSONALIZZA ("giocatori11"). */
+export const EXTRA_ROLES: Role[] = ['DEF', 'DEF', 'DEF', 'MID', 'MID', 'FWD'];
+const EXTRA_NUMBERS = [2, 4, 5, 7, 10, 11];
+
 /** Le squadre selezionabili: le classiche del gioco più le "leggende" italiane ed europee. */
 const ALL_SEEDS: TeamSeed[] = [...SEEDS, ...FAMOUS_IT, ...FAMOUS_EU.slice(0, 8)];
 
-export const TEAMS: TeamDef[] = ALL_SEEDS.map((s, i) => ({
-  ...s,
-  players: makePlayers(1000 + i * 77, s.stars),
-}));
+export const TEAMS: TeamDef[] = ALL_SEEDS.map((s, i) => {
+  const t: TeamDef = { ...s, players: makePlayers(1000 + i * 77, s.stars) };
+  t.extra = makeExtra(t);
+  return t;
+});
 
 export function teamById(id: string): TeamDef {
   return TEAMS.find((t) => t.id === id) ?? TEAMS[0];
@@ -152,7 +157,6 @@ export function makeTeam(s: TeamSeed, seed: number): TeamDef {
 
 /** Formato dell'11 contro 11: ordine in rosa 0 portiere, 1-4 difensori, 5-8 centrocampisti, 9-10 attaccanti. */
 const BIG_ROLES: Role[] = ['GK', 'DEF', 'DEF', 'DEF', 'DEF', 'MID', 'MID', 'MID', 'MID', 'FWD', 'FWD'];
-const BIG_NUMBERS = [1, 2, 3, 4, 5, 6, 8, 7, 10, 9, 11];
 
 function hashStr(s: string): number {
   let h = 2166136261;
@@ -160,33 +164,60 @@ function hashStr(s: string): number {
   return h >>> 0;
 }
 
-/**
- * Porta una squadra da 5 a 11 giocatori: i cinque titolari restano (con le loro statistiche,
- * abilità e crescita) e gli altri sei nascono dalla forza (stelle) della squadra.
- */
-export function expandTeam(team: TeamDef): TeamDef {
-  if (team.players.length >= 11) return team;
+/** I sei giocatori in più di una squadra, inventati dalla sua forza (sempre gli stessi per quella squadra). */
+export function makeExtra(team: TeamDef): PlayerDef[] {
   const rng = new Rng(hashStr(team.id) + 77);
-  const pool = new Map<Role, PlayerDef[]>();
-  for (const p of team.players) pool.set(p.role, [...(pool.get(p.role) ?? []), p]);
+  const names = team.namePool?.length ? team.namePool : NOMI;
   const used = new Set(team.players.map((p) => p.name));
-  const core: number[] = [];
-  const players = BIG_ROLES.map((role, i) => {
-    const mine = pool.get(role);
-    const base = mine?.shift();
-    core.push(base ? team.players.indexOf(base) : -1);
-    if (base) return { ...base, number: BIG_NUMBERS[i] };
-    const names = team.namePool?.length ? team.namePool : NOMI;
+  return EXTRA_ROLES.map((role, i) => {
     let name = rng.pick(names);
     for (let g = 0; used.has(name) && g < 40; g++) name = rng.pick(names);
     used.add(name);
     return {
       name,
-      number: BIG_NUMBERS[i],
+      number: EXTRA_NUMBERS[i],
       role,
       stats: makeStats(rng, role, Math.max(1, team.stars)),
       look: { skin: Math.floor(rng.next() * 5), hair: Math.floor(rng.next() * 6), hairStyle: Math.floor(rng.next() * 4) },
     };
   });
-  return { ...team, players, core };
+}
+
+/**
+ * Porta una squadra da 5 a 11 giocatori: i cinque titolari restano (con le loro statistiche,
+ * abilità e crescita), poi entrano gli `extra` della squadra e, se non bastano, quelli inventati.
+ */
+export function expandTeam(team: TeamDef): TeamDef {
+  if (team.players.length >= 11) return team;
+  const slots: ({ p: PlayerDef; from: number } | undefined)[] = BIG_ROLES.map(() => undefined);
+  const place = (p: PlayerDef, from: number, anyRole: boolean) => {
+    let i = BIG_ROLES.findIndex((r, k) => !slots[k] && r === p.role);
+    // fuori ruolo (es. tre attaccanti titolari): il posto libero più avanzato
+    if (i < 0 && anyRole) for (let k = BIG_ROLES.length - 1; k > 0 && i < 0; k--) if (!slots[k]) i = k;
+    if (i >= 0) slots[i] = { p, from };
+  };
+  team.players.forEach((p, i) => place(p, i, false));
+  team.players.forEach((p, i) => {
+    if (!slots.some((s) => s?.from === i)) place(p, i, true);
+  });
+  for (const p of team.extra ?? []) place(p, -1, false);
+  if (slots.some((s) => !s)) for (const p of makeExtra(team)) place(p, -1, false);
+
+  // i titolari tengono nome e numero; chi si aggiunge cambia solo se è uguale a un altro (i gol si contano per nome)
+  const names = new Set(team.players.map((p) => p.name));
+  const numbers = new Set(team.players.map((p) => p.number));
+  const players = slots.map((s, i) => {
+    if (!s) return { ...makeExtra(team)[0], role: BIG_ROLES[i] };
+    if (s.from >= 0) return { ...s.p };
+    const p = { ...s.p };
+    for (const suf of [' B.', ' C.', ' D.', ' E.', ' F.', ' G.']) {
+      if (!names.has(p.name)) break;
+      p.name = s.p.name + suf;
+    }
+    names.add(p.name);
+    for (let n = 2; numbers.has(p.number) && n < 99; n++) p.number = n;
+    numbers.add(p.number);
+    return p;
+  });
+  return { ...team, players, core: slots.map((s) => s?.from ?? -1) };
 }

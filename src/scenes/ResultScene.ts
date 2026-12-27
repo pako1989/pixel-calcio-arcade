@@ -9,6 +9,7 @@ import { bestOnPitch, teamRatings } from '../modes/ratings';
 import { backToMenu, backToScene, startMatch } from './demo';
 import { applyUserResult, roundLabel, tournamentPrize } from '../modes/tournament';
 import { applyCupResult, COMP_NAME, cupPrize, honourOf, koRoundName, PLACE_LABEL, teamName, userFixture, type CupComp } from '../modes/cups';
+import { timeScale } from '../modes/undici';
 import { checkObjective, missionReward, MISSIONS, objectiveText } from '../modes/missions';
 import { applyCareerResult, PERKS, STORY } from '../modes/career';
 import { applyProResult, proSeasonEnd } from '../modes/pro';
@@ -290,7 +291,7 @@ export class ResultScene extends Phaser.Scene {
       const label = `${nextMatch(m)?.label ?? ''} · ${isCup ? m.cup!.name : DIVISIONS[m.division].name}`;
       const mine = d.result.scorers.filter((s) => s.team === 0).map((s) => s.name);
       const pens = d.result.penalties ? d.result.penalties[0] > d.result.penalties[1] : undefined;
-      const ap = applyMatch(m, a, b, mine, pens);
+      const ap = applyMatch(m, a, b, mine, pens, d.launch.config.home.players.map((p) => p.name));
       save((s) => (s.manager = m));
       const rl = managerReportLines(m, ap, a, b);
       return {
@@ -323,7 +324,7 @@ export class ResultScene extends Phaser.Scene {
     if (d.launch.mode === 'missioni') {
       const m = MISSIONS.find((x) => x.id === md.mission);
       if (!m) return undefined;
-      const checks = m.goals.map((g) => ({ text: objectiveText(g), ok: checkObjective(g, d) }));
+      const checks = m.goals.map((g) => ({ text: objectiveText(g, timeScale(d.launch)), ok: checkObjective(g, d) }));
       const ok = checks.every((c) => c.ok);
       const wasDone = !!load().missions?.done?.[m.id];
       const bonus = ok && !wasDone ? missionReward(m) : 0;

@@ -1,5 +1,6 @@
 import { voteFor } from './ratings';
 import type { MatchOutcome } from './modes';
+import { tallyOf } from './undici';
 import type { PlayerTally } from './tally';
 
 /**
@@ -23,7 +24,7 @@ export function resultOf(out: MatchOutcome): Res {
 }
 
 export function heroTally(out: MatchOutcome): PlayerTally {
-  return out.tally.players[0][HERO_IDX] ?? EMPTY;
+  return tallyOf(out, 0, HERO_IDX) ?? EMPTY;
 }
 
 /** Voto in pagella del tuo campione (da 4 a 10). */

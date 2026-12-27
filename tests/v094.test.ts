@@ -3,9 +3,9 @@ import pkg from '../package.json';
 import { APP_VERSION, CHANGELOG, VERSION_TAG } from '../src/ui/version';
 import { newManager, renewContract } from '../src/modes/manager';
 
-describe('versione 0.11.0', () => {
-  it('sincronizza CHANGELOG e package.json sulla 0.11.0', () => {
-    expect(APP_VERSION).toBe('0.11.0');
+describe('versione 0.12.0', () => {
+  it('sincronizza CHANGELOG e package.json sulla 0.12.0', () => {
+    expect(APP_VERSION).toBe('0.12.0');
     expect(APP_VERSION).toBe(pkg.version);
     expect(CHANGELOG[0]?.version).toBe(VERSION_TAG);
   });

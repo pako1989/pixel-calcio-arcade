@@ -41,6 +41,9 @@ const BASE: Record<string, [number, number][]> = {
   FWD: [[43, 27], [43, 38]],
 };
 
+/** Posti in larghezza di una linea da quattro: i due della storia al centro, gli altri sulle fasce. */
+const LINE_4 = [24, 40, 8, 56];
+
 /** Energia spesa al secondo correndo col pallone, e recuperata senza palla. */
 export const RUN_COST = 1.6;
 export const REST_GAIN = 0.35;
@@ -83,8 +86,11 @@ export class FieldMatch extends EpicMatch {
 
   roleSlot(p: LgPlayer): [number, number] {
     const t = this.teams[this.sideOf(p.id)];
-    const i = t.players.filter((q) => q.role === p.role).indexOf(p);
+    const same = t.players.filter((q) => q.role === p.role);
+    const i = same.indexOf(p);
     const list = BASE[p.role];
+    // 11 contro 11: la linea da quattro si allarga su tutto il campo
+    if (same.length > 2) return [list[0][0], LINE_4[i % LINE_4.length]];
     return list[Math.min(list.length - 1, Math.max(0, i))];
   }
 

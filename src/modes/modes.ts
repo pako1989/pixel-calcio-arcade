@@ -26,12 +26,12 @@ export interface ModeInfo {
 }
 
 export const MODES: ModeInfo[] = [
-  { id: 'quick', title: 'PARTITA VELOCE', desc: '5 contro 5 contro la CPU', available: true, scene: 'setup' },
+  { id: 'quick', title: 'PARTITA VELOCE', desc: '5 contro 5 o 11 contro 11 contro la CPU', available: true, scene: 'setup' },
   { id: 'mondiale', title: 'MONDIALE', desc: '40 nazionali: qualificazioni, gironi, ottavi e finale', available: true, scene: 'mondiale' },
   { id: 'coppa', title: 'COPPA DEI CAMPIONI', desc: 'Gironi e scontri diretti tra i grandi club', available: true, scene: 'coppa' },
   { id: 'torneo', title: 'TORNEO', desc: 'Coppa a eliminazione diretta', available: true, scene: 'tournament' },
   { id: 'missioni', title: 'MISSIONI', desc: 'Sfide con obiettivi speciali', available: true, scene: 'missions' },
-  { id: 'sopravvivenza', title: 'SOPRAVVIVENZA', desc: 'Roguelite 5v5: regole folli, ruba giocatori e scala i round', available: true, scene: 'survival' },
+  { id: 'sopravvivenza', title: 'SOPRAVVIVENZA', desc: 'Roguelite: regole folli, ruba giocatori e scala i round', available: true, scene: 'survival' },
   { id: 'worldtour', title: 'STREET WORLD TOUR', desc: 'Storia in 6 tappe tra flipper, fango e vulcani', available: true, scene: 'worldtour' },
   { id: 'mito', title: 'DIVENTA UN MITO', desc: 'Storia: dal campetto alla Serie A', available: true, scene: 'career' },
   { id: 'conquista', title: 'QUARTIERE VS CITTÀ', desc: 'Saga: conquista l\'Italia città per città', available: true, scene: 'conquista' },
@@ -60,6 +60,8 @@ export interface MatchLaunch {
   forceSpecials?: boolean;
   /** Campo in 3D (true) o vista classica (false); se manca decide la scelta in Opzioni. */
   view3d?: boolean;
+  /** Partita diventata da 11 per la scelta in Opzioni: com'era preparata, da 5. */
+  from5?: MatchLaunch;
   /** Dati extra della modalità (es. turno del torneo, id della missione). */
   modeData?: unknown;
 }

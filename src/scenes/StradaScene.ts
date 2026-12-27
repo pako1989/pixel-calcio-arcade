@@ -92,7 +92,7 @@ export class StradaScene extends Phaser.Scene {
 
   private buildCreate(W: number, H: number) {
     shadowTxt(this, W / 2, 18, 'CALCIO DI STRADA', 16, '#ffd23f');
-    txt(this, W / 2, 38, '5 contro 5 nei campetti del rione: muri, bande e regole di strada.', 6, '#ff7ab8');
+    txt(this, W / 2, 38, (load().settings.undici ? '11 contro 11' : '5 contro 5') + ' nei campetti del rione: muri, bande e regole di strada.', 6, '#ff7ab8');
 
     const fake = newStrada(this.teamName, { ...this.draft }, this.kit, this.diff);
     const team = stradaTeam(fake);
